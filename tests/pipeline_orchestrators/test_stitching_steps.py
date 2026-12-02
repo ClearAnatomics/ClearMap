@@ -15,6 +15,7 @@ from scipy import ndimage
 
 from ClearMap.Alignment.Stitching import layout_graph_utils, stitching_rigid
 from ClearMap.Utils.exceptions import AssetNotFoundError, MissingRequirementException
+from ClearMap.Utils.progress import ProgressWatcherBase
 
 from .conftest import RAW_FOLDER_NAME
 
@@ -325,6 +326,29 @@ def test_a_stitched_channel_is_not_converted_again_unless_asked(stitching, exper
     assert 'main' not in stitching.prepare_all_channels_raw_data()
     assert not stitching.sample_manager.has_npy('main')
     assert stitching.needs_raw_data_preparation('main', force=True)  # The re-import button
+
+
+class _RecordingWatcher(ProgressWatcherBase):
+    """The progress bar of the GUI: the sub-steps it was prepared for"""
+
+    def __init__(self):
+        self.substeps = []
+
+    def prepare_for_substep(self, step_length, pattern, step_name):
+        self.substeps.append((step_length, pattern, step_name))
+
+
+def test_the_conversion_of_the_tiles_shows_its_progress_one_tile_at_a_time(stitching, experiment, capfd):
+    watcher = _RecordingWatcher()
+    stitching.set_progress_watcher(watcher)
+
+    stitching.prepare_channel_raw_data('main')
+
+    [(n_tiles, (_, pattern), title)] = watcher.substeps
+    assert title == 'Converting the tiles of channel main to npy'
+    counted_lines = [line for line in capfd.readouterr().out.splitlines() if pattern.search(line)]  # Also the workers
+    assert n_tiles > 1
+    assert len(counted_lines) == n_tiles  # The bar reaches its end
 
 def _point_main_to_a_folder_without_tiles(experiment, tmp_path):
     """A typo in the path of the tiles (P0014): the expression is a tiled one, no file matches it"""

@@ -40,6 +40,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         super().__init__(cfg_coordinator)
         self.sample_manager: SampleManager = sample_manager
         self.__wobbly_stitching_place_re = 'done constructing constraints for component'
+        self.__tile_conversion_re = ('Converting file', re.compile(r'Converting file \d+/\d+ '))
         self.__wobbly_stitching_align_lyt_re = ('Alignment: Wobbly alignment',
                                                 re.compile(r"Alignment:\sWobbly alignment \(\d+, \d+\)->\(\d+, \d+\) "
                                                            r"along axis [0-3] done: elapsed time: \d+:\d{2}:\d{2}.\d+"))
@@ -101,8 +102,10 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 raise AssetNotFoundError(f'No tiles of channel "{channel}" match "{asset.expression}". '
                                          f'Check the path of the tiles of the channel in the sample tab.')
             if not file_list or Path(file_list[0]).suffix == '.tif':
-                try:
-                    asset.convert('.npy', processes=n_procs, workspace=self.workspace, verbose=self.verbose)
+                self.prepare_watcher_for_substep(len(file_list), self.__tile_conversion_re,
+                                                 f'Converting the tiles of channel {channel} to npy')
+                try:  # verbose: the watcher counts the line of each converted file
+                    asset.convert('.npy', processes=n_procs, workspace=self.workspace, verbose=True)
                 except BrokenProcessPool as error:
                     self._stop_after_broken_pool(f'conversion of the tiles of channel "{channel}"', error)
                     return
