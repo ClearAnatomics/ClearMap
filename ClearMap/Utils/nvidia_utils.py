@@ -44,11 +44,14 @@ def smi_query(var_name, units=False):
         If the driver and the library versions do not match (usually after a driver update, until a reboot).
     subprocess.CalledProcessError
         If ``nvidia-smi`` fails (e.g. there is no NVIDIA GPU).
+    subprocess.TimeoutExpired
+        If ``nvidia-smi`` does not answer within ``NVIDIA_SMI_TIMEOUT_S``.
     """
     output_format = 'noheader,csv'
     if not units:
         output_format += ',nounits'
-    output = subprocess.check_output([NVIDIA_SMI_EXECUTABLE, f'--query-gpu={var_name}', f'--format={output_format}'])
+    output = subprocess.check_output([NVIDIA_SMI_EXECUTABLE, f'--query-gpu={var_name}', f'--format={output_format}'],
+                                     timeout=NVIDIA_SMI_TIMEOUT_S)
     if "Failed to initialize NVML: Driver/library version mismatch" in output.decode('ascii'):
         raise SmiError(output)
     return output
@@ -91,6 +94,29 @@ def gpu_util():
     """
     gpu_percent = smi_query('utilization.gpu', units=True).decode('ascii').replace('%', '').strip()
     return int(gpu_percent)
+
+
+def gpu_usage():
+    """
+    The utilisation of the GPU and the share of its video memory in use.
+
+    Both come from a single query (instead of one per value, as the functions above do) because each call to
+    ``nvidia-smi`` is slow.
+
+    Returns
+    -------
+    tuple[int, int]
+        The utilisation (see :func:`gpu_util`) and the used video memory as a percentage of the total memory.
+        Assumes a single GPU: the values of the first one.
+
+    Raises
+    ------
+    SmiError, subprocess.CalledProcessError, subprocess.TimeoutExpired
+        As :func:`smi_query`.
+    """
+    first_gpu_line = smi_query('memory.used,memory.total,utilization.gpu').decode('ascii').splitlines()[0]
+    memory_used, memory_total, gpu_percent = (float(value) for value in first_gpu_line.split(','))
+    return int(gpu_percent), int(memory_used / memory_total * 100)
 
 
 def gpu_params(dest_file_path):  # Uses 1 query instead of 3 because too time-consuming
