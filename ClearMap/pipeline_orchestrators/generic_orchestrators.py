@@ -106,7 +106,8 @@ from ClearMap.Utils.exceptions import (ClearMapRuntimeError, ClearMapValueError,
                                        ClearMapNotImplementedError, MissingChannelError, MissingRequirementException)
 from ClearMap.Utils.exceptions import CanceledProcessing  # noqa: F401  Moved to exceptions, still imported from here
 from ClearMap.Utils.progress import ProgressWatcherBase
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, handle_deprecated_args, infer_origin_from_caller
+from ClearMap.Utils.utilities import (CancelableProcessPoolExecutor, CancelToken, handle_deprecated_args,
+                                     infer_origin_from_caller)
 from ClearMap.config.config_adjusters.dict_ops import deep_freeze
 
 if TYPE_CHECKING:    # WARNING: some circular imports below, use only for type checking with quotes
@@ -594,8 +595,10 @@ class PipelineOrchestrator(OrchestratorBase):
     ----------
     cfg_coordinator: ConfigCoordinator
         The configuration coordinator to manage the configuration files.
+    cancel_token: CancelToken
+        Canceled by the Abort button; it stops the pools and programs the processor is running.
     stopped: bool
-        Flag to indicate if the process has been stopped.
+        Whether the processing was canceled, as recorded by cancel_token.
     progress_watcher: ProgressWatcherBase
         The progress watcher to monitor the progress of the processing (one that shows nothing until a display
         sets its own).
@@ -620,7 +623,7 @@ class PipelineOrchestrator(OrchestratorBase):
 
     def __init__(self, coordinator: "ConfigCoordinator"):
         super().__init__(coordinator)
-        self.stopped: bool = False
+        self.cancel_token = CancelToken()
         self.progress_watcher: ProgressWatcherBase = ProgressWatcherBase()
         self.sample_manager: Optional["SampleManager"] = None  # FIXME: ensure assigned
         self._setup_done: bool = False  # Whether setup() ran, see setup_complete
@@ -768,6 +771,18 @@ class PipelineOrchestrator(OrchestratorBase):
         self.progress_watcher.prepare_for_substep(counter_size, pattern, title)
         if increment_main:
             self.update_watcher_main_progress()
+
+    @property
+    def stopped(self) -> bool:
+        """Whether the processing was canceled (the Abort button), as recorded by :attr:`cancel_token`"""
+        return self.cancel_token.canceled
+
+    @stopped.setter
+    def stopped(self, value: bool):
+        if value:
+            self.cancel_token.cancel()
+        else:
+            self.cancel_token.reset()
 
     def stop_process(self):  # REFACTOR: put in parent class ??
         """
