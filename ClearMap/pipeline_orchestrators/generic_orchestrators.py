@@ -90,7 +90,6 @@ Typical advanced-user pattern::
     detector.filter_cells()
     detector.atlas_align()
 """
-import sys
 import warnings
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -107,7 +106,7 @@ from ClearMap.Utils.exceptions import (ClearMapRuntimeError, ClearMapValueError,
                                        ClearMapNotImplementedError, MissingChannelError, MissingRequirementException)
 from ClearMap.Utils.exceptions import CanceledProcessing  # noqa: F401  Moved to exceptions, still imported from here
 from ClearMap.Utils.progress import ProgressWatcherBase
-from ClearMap.Utils.utilities import handle_deprecated_args, infer_origin_from_caller
+from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, handle_deprecated_args, infer_origin_from_caller
 from ClearMap.config.config_adjusters.dict_ops import deep_freeze
 
 if TYPE_CHECKING:    # WARNING: some circular imports below, use only for type checking with quotes
@@ -781,11 +780,11 @@ class PipelineOrchestrator(OrchestratorBase):
 
         self.stopped = True
         if executor := getattr(self.workspace, 'executor', None):
-            if sys.version_info[:2] >= (3, 9):
-                print('Canceling process')
-                executor.shutdown(cancel_futures=True)  # The new clean version
-            else:
-                executor.immediate_shutdown()  # Dirty but we have no choice in python < 3.9
+            print('Canceling process')
+            if isinstance(executor, CancelableProcessPoolExecutor):
+                executor.cancel()  # Kills the running tasks: the button does not wait for them (minutes when stitching)
+            else:  # The threads of resampling cannot be killed: the running ones finish in the background
+                executor.shutdown(wait=False, cancel_futures=True)
             self.workspace.executor = None
             # raise BrokenProcessPool
         elif process := getattr(self.workspace, 'process', None):

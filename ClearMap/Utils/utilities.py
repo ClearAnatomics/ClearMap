@@ -81,7 +81,7 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     """
     A :class:`~concurrent.futures.ProcessPoolExecutor` that can be shut down by another thread than the one using it.
 
-    The GUI cancels a step from its own thread (``stop_process`` calls ``shutdown(cancel_futures=True)``), while the
+    The GUI cancels a step from its own thread (``stop_process`` calls :meth:`cancel`, which shuts it down), while the
     thread running the step leaves its ``with`` block, which calls ``shutdown`` again. The standard
     ``shutdown`` is not safe against that: both threads close the reader of the result queue and the second one closes
     a file descriptor that is already closed (``OSError: [Errno 9] Bad file descriptor``) or, worse, already reused.
