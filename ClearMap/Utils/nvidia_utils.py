@@ -119,25 +119,6 @@ def gpu_usage():
     return int(gpu_percent), int(memory_used / memory_total * 100)
 
 
-def gpu_params(dest_file_path):  # Uses 1 query instead of 3 because too time-consuming
-    """
-    Write the used memory, total memory and utilisation of the GPU to a file, without waiting for ``nvidia-smi``.
-
-    The three values come from a single query (instead of one per value, as the functions above do) because each
-    call to ``nvidia-smi`` is slow. The command runs in the background: the file is written once it finishes, and
-    a failure of ``nvidia-smi`` is not reported.
-
-    Parameters
-    ----------
-    dest_file_path : str | Path
-        The file to write to: one line ``used (MiB), total (MiB), utilisation (%)`` per GPU, without units.
-    """
-    cmd = [NVIDIA_SMI_EXECUTABLE, '--query-gpu=memory.used,memory.total,utilization.gpu',
-           '--format=noheader,csv,nounits']
-    with open(dest_file_path, 'w') as dest_file:  # The child keeps its own copy of the handle
-        subprocess.Popen(cmd, stdout=dest_file)
-
-
 def clear_cuda_cache():
     """Release the video memory which torch keeps cached but no longer uses (e.g. after a large computation)"""
     import torch
