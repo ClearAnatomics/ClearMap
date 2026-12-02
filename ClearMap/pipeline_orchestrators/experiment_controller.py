@@ -348,6 +348,10 @@ class ExperimentController(BusSubscriberMixin):
         """
         Open an existing experiment directory: load all configs, build working model,
         materialize/validate/commit (to normalize), and build tabs.
+
+        Opening prepares no raw data (conversion of the tiles, import of the other channels): that can take hours,
+        and the channel may already be stitched. The GUI asks first (prompt_prepare_all_channels_raw_data), a script
+        calls prepare_all_channels_raw_data of the stitching worker.
         """
         self._hydrating = True
 
@@ -368,9 +372,6 @@ class ExperimentController(BusSubscriberMixin):
             self.cfg_coordinator.submit(sample_manager=self.sample_manager)
         finally:
             self._hydrating = False
-
-        stitching_worker = self.get_worker('stitching')
-        return stitching_worker.prepare_all_channels_raw_data()
 
     def boot_new(self, dest_dir: Optional[Path] = None, template_dir: Optional[Path] = None) -> None:
         """

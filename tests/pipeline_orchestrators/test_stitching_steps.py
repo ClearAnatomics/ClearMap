@@ -305,6 +305,15 @@ def test_the_raw_data_of_a_channel_which_is_not_tiled_is_prepared_by_importing_i
     assert set(stitching.prepare_all_channels_raw_data(force=True)) == {'main', 'derived', 'prestitched'}
 
 
+
+def test_opening_an_experiment_converts_no_tiles_the_gui_asks_first(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}}}})
+    assert stitching.needs_raw_data_preparation('main')
+
+    experiment.boot_open(experiment._exp_dir)
+
+    assert not experiment.sample_manager.has_npy('main')
+
 def _point_main_to_a_folder_without_tiles(experiment, tmp_path):
     """A typo in the path of the tiles (P0014): the expression is a tiled one, no file matches it"""
     path = tmp_path / RAW_FOLDER_NAME / 'typo' / 'main_X<X,2>.ome.tif'
