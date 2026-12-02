@@ -12,6 +12,7 @@ __copyright__ = 'Copyright © 2022 by Charly Rousseau'
 __webpage__ = 'https://idisco.info'
 __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
+import contextlib
 import inspect
 import os
 import platform
@@ -115,6 +116,77 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     def canceled(self) -> bool:
         """Whether :meth:`cancel` was called"""
         return self._canceled
+
+
+class CancelToken:
+    """
+    Lets the Abort button stop the pools and programs that a processor runs.
+
+    The Abort button calls :meth:`cancel` (through ``stop_process``). Code that runs a pool of processes or an external
+    program registers how to stop it with :meth:`stop_with`, for as long as it runs. A cancel calls the registered
+    stops; a stop registered after a cancel is called immediately. The processor passes its token to the functions it
+    calls, instead of storing the running executor or process on the workspace for the GUI to find.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._canceled = False
+        self._stops = []
+
+    @property
+    def canceled(self) -> bool:
+        """Whether :meth:`cancel` was called since the last :meth:`reset`"""
+        return self._canceled
+
+    def cancel(self):
+        """Mark the token canceled and call the registered stops, in the calling thread (the GUI thread for Abort)"""
+        with self._lock:
+            self._canceled = True
+            stops = list(self._stops)
+        for stop in stops:
+            stop()
+
+    def reset(self):
+        """Clear the cancel, when a new run starts"""
+        with self._lock:
+            self._canceled = False
+
+    @contextlib.contextmanager
+    def stop_with(self, stop):
+        """
+        Call stop on a cancel while the block runs, or at once if the token is already canceled.
+
+        Parameters
+        ----------
+        stop : callable
+            Called without argument, from the thread which cancels: e.g. the ``cancel`` of a pool, the ``terminate``
+            of a process.
+        """
+        with self._lock:
+            self._stops.append(stop)
+            already_canceled = self._canceled
+        try:
+            if already_canceled:
+                stop()
+            yield
+        finally:
+            with self._lock:
+                self._stops.remove(stop)
+
+
+def stop_on_cancel(cancel_token, stop):
+    """
+    Return ``cancel_token.stop_with(stop)``, or a context that does nothing when there is no token (a call from
+    outside a processor).
+
+    Parameters
+    ----------
+    cancel_token : CancelToken or None
+    stop : callable
+    """
+    if cancel_token is None:
+        return contextlib.nullcontext()
+    return cancel_token.stop_with(stop)
 
 
 def run_in_processes(function, *iterables, processes, workspace=None) -> list:
