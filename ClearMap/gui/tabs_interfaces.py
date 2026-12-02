@@ -620,12 +620,6 @@ class GenericTab(GenericUi, BusSubscriberMixin):
                     QApplication.instance().quit()
             raise err  # Re-raise so caller loops (like run_stitching) can interrupt their sequence
         finally:
-            # Access the private backing field directly instead of going through the property:
-            #   - avoids triggering ExperimentTab's raising property when _sample_manager is None
-            #   - returns None gracefully for GroupTab / BatchTab (no _sample_manager attribute at all)
-            sm = getattr(self, '_sample_manager', None)  # WARNING: intentional private access
-            if sm is not None and sm.workspace is not None:  # WARNING: hacky
-                sm.workspace.executor = None  # FIXME: do not pass workspace but semaphore instead
             if close_when_done:
                 self.main_window.progress_watcher.finish()
             else:
