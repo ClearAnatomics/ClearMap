@@ -15,6 +15,7 @@ import numpy as np
 from PyQt5.QtWidgets import QWhatsThis, QWidget, QApplication
 
 from ClearMap.Utils.event_bus import BusSubscriberMixin, GUI_THREAD
+from ClearMap.Utils.exceptions import CanceledProcessing
 from ClearMap.Utils.utilities import title_to_snake
 from ClearMap.config.channel import Channel
 from ClearMap.config.compound_keys import is_compound_channel
@@ -607,6 +608,8 @@ class GenericTab(GenericUi, BusSubscriberMixin):
         except Exception as err:
             if bypass_exceptions and isinstance(err, tuple(bypass_exceptions)):
                 raise err  # Leave to caller
+            if isinstance(err, CanceledProcessing):  # The user pressed Abort: nothing to report
+                err._gui_handled = True
             if not getattr(err, '_gui_handled', False):
                 func_name = getattr(func, '__name__', str(func))
                 action = handle_exception(err, parent=self.main_window, context=f'{self.name} → {func_name}')
