@@ -398,7 +398,7 @@ class CellDetector(ChannelPipelineOrchestrator):
             cell_detection.detect_cells(self.get_path('stitched', channel=self.channel), dest_asset.path,
                                         cell_detection_parameter=cell_detection_param,
                                         processing_parameter=processing_parameter,
-                                        workspace=self.workspace)  # WARNING: prange inside multiprocess
+                                        cancel_token=self.cancel_token)  # WARNING: prange inside multiprocess
                                                                    #  (including array processing and devolve points for vox)
             if save_shape and save_as_binary_mask and shape_asset.dtype() != 'bool':
                 shape_asset.write(np.array(shape_asset.read().astype('bool')))

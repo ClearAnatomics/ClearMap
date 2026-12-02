@@ -106,8 +106,7 @@ from ClearMap.Utils.exceptions import (ClearMapRuntimeError, ClearMapValueError,
                                        ClearMapNotImplementedError, MissingChannelError, MissingRequirementException)
 from ClearMap.Utils.exceptions import CanceledProcessing  # noqa: F401  Moved to exceptions, still imported from here
 from ClearMap.Utils.progress import ProgressWatcherBase
-from ClearMap.Utils.utilities import (CancelableProcessPoolExecutor, CancelToken, handle_deprecated_args,
-                                     infer_origin_from_caller)
+from ClearMap.Utils.utilities import CancelToken, handle_deprecated_args, infer_origin_from_caller
 from ClearMap.config.config_adjusters.dict_ops import deep_freeze
 
 if TYPE_CHECKING:    # WARNING: some circular imports below, use only for type checking with quotes
@@ -786,27 +785,12 @@ class PipelineOrchestrator(OrchestratorBase):
 
     def stop_process(self):  # REFACTOR: put in parent class ??
         """
-        Request cancellation of the current processing step.
-
-        Sets :attr:`stopped` to ``True`` and attempts to shut down any running
-        executor or subprocess attached to the workspace.  Raises
-        :exc:`CanceledProcessing` when a subprocess is terminated.
+        Cancel the current processing (the Abort button): :attr:`cancel_token` stops the pool or program running,
+        without waiting for it, and the steps guarded by :func:`~ClearMap.Utils.utilities.check_stopped` return.
+        The running step then raises :exc:`CanceledProcessing`, in its own thread.
         """
-
-        self.stopped = True
-        if executor := getattr(self.workspace, 'executor', None):
-            print('Canceling process')
-            if isinstance(executor, CancelableProcessPoolExecutor):
-                executor.cancel()  # Kills the running tasks: the button does not wait for them (minutes when stitching)
-            else:  # The threads of resampling cannot be killed: the running ones finish in the background
-                executor.shutdown(wait=False, cancel_futures=True)
-            self.workspace.executor = None
-            # raise BrokenProcessPool
-        elif process := getattr(self.workspace, 'process', None):
-            process.terminate()
-            # self.workspace.process.wait()
-            self.workspace.process = None
-            raise CanceledProcessing
+        print('Canceling process')
+        self.stopped = True  # Cancels the token
 
     def reset_stopped(self):
         """

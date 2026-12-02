@@ -96,7 +96,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 self.prepare_watcher_for_substep(len(file_list), self.__tile_conversion_re,
                                                  f'Converting the tiles of channel {channel} to npy')
                 try:  # verbose: the watcher counts the line of each converted file
-                    asset.convert('.npy', processes=n_procs, workspace=self.workspace, verbose=True)
+                    asset.convert('.npy', processes=n_procs, cancel_token=self.cancel_token, verbose=True)
                 except BrokenProcessPool as error:
                     self._stop_after_broken_pool(f'conversion of the tiles of channel "{channel}"', error)
                     return
@@ -507,7 +507,8 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         try:
             stitching_rigid.align_layout_rigid_mip(layout, depth=projection_thickness, max_shifts=max_shifts,
                                                    ranges=[None, None, None], background=background_params,
-                                                   clip=25000, processes=n_procs, workspace=self.workspace, verbose=True)
+                                                   clip=25000, processes=n_procs, cancel_token=self.cancel_token,
+                                                   verbose=True)
         except BrokenProcessPool as error:
             self._stop_after_broken_pool('rigid alignment', error)
             return  # Canceled: stopped is set, the wobbly steps do not run
@@ -568,7 +569,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                                           slice_validation_params=slice_validation_params,
                                           prepare_slice=None,
                                           find_shifts=dict(method='tracing', cutoff=3 * np.sqrt(2)),
-                                          processes=n_processes, workspace=self.workspace, verbose=True)
+                                          processes=n_processes, cancel_token=self.cancel_token, verbose=True)
         except BrokenProcessPool as error:
             self._stop_after_broken_pool('wobbly alignment', error)
             return
@@ -589,7 +590,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                                           smooth_optimized=dict(method='window', window='bartlett',
                                                                 window_length=20, binary=10),
                                           fix_isolated=False, lower_to_origin=True,
-                                          processes=n_processes, workspace=self.workspace, verbose=True)
+                                          processes=n_processes, cancel_token=self.cancel_token, verbose=True)
         except BrokenProcessPool as error:
             self._stop_after_broken_pool('wobbly placement', error)
             return
@@ -614,7 +615,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             stitching_wobbly.stitch_layout(layout,
                                            sink=str(self.get_path('stitched', channel=channel)),
                                            method='interpolation',
-                                           processes=n_processes, workspace=self.workspace, verbose=True)
+                                           processes=n_processes, cancel_token=self.cancel_token, verbose=True)
         except BrokenProcessPool as error:
             self._stop_after_broken_pool('stitching', error)
             return

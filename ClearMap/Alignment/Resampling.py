@@ -18,7 +18,7 @@ import os
 import tempfile
 import itertools
 import functools as ft
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 
 import numpy as np
 
@@ -37,7 +37,8 @@ from ClearMap.Utils.tag_expression import Expression
 from .Transformations.Transformation import TransformationBase
 from ClearMap.Alignment.orientation import (format_orientation, orientation_to_transposition, orient_resolution,
                                             orient_shape, orient, orient_points)
-from ClearMap.Utils.utilities import handle_deprecated_args, sanitize_n_processes
+from ClearMap.Utils.exceptions import CanceledProcessing
+from ClearMap.Utils.utilities import handle_deprecated_args, sanitize_n_processes, stop_on_cancel
 
 
 def resample_shape_from_resolution(original_shape, original_resolution, resampled_resolution,
@@ -473,10 +474,12 @@ def resample_factor(original_shape=None, resampled_shape=None,
     'source_resolution': 'original_resolution',
     'sink_resolution': 'resampled_resolution'
 }, since='3.0.0')
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def resample(original, resampled=None,
              original_shape=None, resampled_shape=None,
              original_resolution=None, resampled_resolution=None, orientation=None,
-             interpolation='linear', axes_order=None, method='shared', processes=None, workspace=None, verbose=True):
+             interpolation='linear', axes_order=None, method='shared', processes=None, cancel_token=None,
+             verbose=True):
     """Resample data of source in new shape/resolution and orientation.
 
     Arguments
@@ -511,6 +514,8 @@ def resample(original, resampled=None,
     processes : int or None
       Number of processes to use for parallel resampling, if None use maximal
       processes available, if 0 in the calling process (no subprocess).
+    cancel_token : CancelToken or None
+      The cancel token of the processor: a cancel (the Abort button) stops the resampling.
     verbose : bool
       If True, display progress information.
 
@@ -636,9 +641,12 @@ def resample(original, resampled=None,
             with ThreadPoolExecutor(processes) as executor:
                 chunk_size = len(indices) // (processes * 3)  # REFACTOR: explain calculation
                 results = executor.map(_resample, indices, chunksize=chunk_size)  # default chunk_size is 1 (too small)
-                if workspace is not None:
-                    workspace.executor = executor
-                _ = list(results)
+                # Threads cannot be killed: a cancel drops the chunks not started, the running ones finish
+                with stop_on_cancel(cancel_token, ft.partial(executor.shutdown, wait=False, cancel_futures=True)):
+                    try:
+                        _ = list(results)
+                    except CancelledError as error:
+                        raise CanceledProcessing('The resampling was canceled') from error
 
         last = resampled_data
 
@@ -657,11 +665,12 @@ def resample(original, resampled=None,
     return resampled
 
 
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def resample_inverse(resampled, original=None,
                      original_shape=None, resampled_shape=None,
                      original_resolution=None, resampled_resolution=None, orientation=None,
                      axes_order=None, method='memmap', interpolation='linear',
-                     processes=None, verbose=True, workspace=None):
+                     processes=None, verbose=True, cancel_token=None):
     """Resample data inversely to :func:`resample` routine.
 
     Arguments
@@ -696,6 +705,8 @@ def resample_inverse(resampled, original=None,
     processes : int or None
       Number of processes to use for parallel resampling, if None use maximal
       processes available, if 0 in the calling process (no subprocess).
+    cancel_token : CancelToken or None
+      The cancel token of the processor: a cancel (the Abort button) stops the resampling.
     verbose : bool
       If True, display progress information.
 
@@ -727,7 +738,7 @@ def resample_inverse(resampled, original=None,
                     resampled_shape, original_shape,
                     resampled_resolution, original_resolution, orientation=None,
                     interpolation=interpolation, axes_order=axes_order,
-                    method=method, processes=processes, workspace=workspace, verbose=verbose)
+                    method=method, processes=processes, cancel_token=cancel_token, verbose=verbose)
 
 
 ########################################################################################

@@ -42,7 +42,7 @@ from ClearMap.Alignment.Stitching.layout_graph_utils import (get_connected_compo
                                                              get_positions_from_tree)
 from ClearMap.Utils.exceptions import ClearMapIoException, ClearMapFileNotFoundError
 
-from ClearMap.Utils.utilities import run_in_processes, sanitize_n_processes
+from ClearMap.Utils.utilities import handle_deprecated_args, run_in_processes, sanitize_n_processes
 
 from ClearMap.Utils.Lazy import lazy_mixin
 
@@ -3070,8 +3070,9 @@ def _align_layout_axis(src1, src2, aid, n_alignments, axis, axis_range, depth, m
     return result
 
 
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def align_layout_rigid_mip(layout, depth=10, max_shifts=10, ranges=None, clip=None, background=None,
-                           processes=None, workspace=None, verbose=False):
+                           processes=None, cancel_token=None, verbose=False):
     """Aligns sources in a layout in a single axis direction only.
 
     Arguments
@@ -3132,7 +3133,7 @@ def align_layout_rigid_mip(layout, depth=10, max_shifts=10, ranges=None, clip=No
         alignments = layout.alignments
         #print('align_axis')
         results = run_in_processes(_align, [a.pre for a in alignments], [a.post for a in alignments],
-                                   range(n_alignments), processes=processes, workspace=workspace)
+                                   range(n_alignments), processes=processes, cancel_token=cancel_token)
 
         #layout.sources_as_real();
 

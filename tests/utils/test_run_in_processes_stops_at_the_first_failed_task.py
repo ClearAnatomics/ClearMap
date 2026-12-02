@@ -4,7 +4,8 @@ A parallel step that fails, or that the user cancels, stops at once.
 The steps ran their tasks with ``executor.map`` in a ``with CancelableProcessPoolExecutor(...)`` block. The error of a
 task was raised once every other task had finished (hours for a stitching), and the Abort button could not stop the
 step meanwhile: the thread running the step was already in the shutdown of the ``with`` block, and the shutdown of the
-Abort button waited for it. ``run_in_processes`` stops the other tasks at the first error, and on Abort.
+Abort button waited for it. ``run_in_processes`` stops the other tasks at the first error, and on a cancel of the
+cancel token of the processor (Abort).
 """
 import os
 import re
@@ -15,18 +16,14 @@ from concurrent.futures.process import BrokenProcessPool
 
 import pytest
 
-from ClearMap.Utils.exceptions import CanceledProcessing
-from ClearMap.Utils.utilities import run_in_processes
+from ClearMap.Utils.exceptions import CanceledProcessing, ClearMapDeprecationError
+from ClearMap.Utils.utilities import CancelToken, run_in_processes
 
 N_PROCESSES = 4
 N_TASKS = 16
 TASK_DURATION = 3  # s. All the tasks take N_TASKS / N_PROCESSES * TASK_DURATION = 12 s
 FAILING_TASK = 1
 TIME_TO_STOP = 1.5  # s. Well under one task: the other tasks were stopped, not waited for
-
-
-class _Workspace:
-    executor = None
 
 
 def _square(x):
@@ -77,26 +74,32 @@ def test_a_dead_worker_stops_the_step_at_once_without_blaming_a_task():
 
 
 def test_the_abort_button_stops_the_running_tasks_at_once():
-    workspace = _Workspace()
+    token = CancelToken()
 
     def press_abort():
         time.sleep(0.5)
-        workspace.executor.cancel()  # What stop_process does
+        token.cancel()  # What stop_process does
 
     threading.Thread(target=press_abort).start()
     start = time.monotonic()
     with pytest.raises(CanceledProcessing, match=re.escape('The tasks were canceled')):
-        run_in_processes(_slow_task, range(N_TASKS), processes=N_PROCESSES, workspace=workspace)
+        run_in_processes(_slow_task, range(N_TASKS), processes=N_PROCESSES, cancel_token=token)
 
     assert time.monotonic() - start < TIME_TO_STOP
 
 
-@pytest.mark.parametrize('task', [_square, _fail_on_one_task], ids=['succeeded', 'failed'])
-def test_the_workspace_holds_the_executor_only_while_the_tasks_run(task):
-    workspace = _Workspace()
-    try:
-        run_in_processes(task, range(N_TASKS), processes=N_PROCESSES, workspace=workspace)
-    except RuntimeError:
-        pass
+def test_tasks_which_start_after_the_abort_button_are_stopped_at_once():
+    token = CancelToken()
+    token.cancel()  # Abort pressed between two steps
 
-    assert workspace.executor is None
+    start = time.monotonic()
+    with pytest.raises(CanceledProcessing):
+        run_in_processes(_slow_task, range(N_TASKS), processes=N_PROCESSES, cancel_token=token)
+
+    assert time.monotonic() - start < TIME_TO_STOP
+
+
+def test_the_workspace_is_refused_with_its_replacement():
+    expected = "'workspace' argument was removed in ClearMap 3.1.5, use 'cancel_token'"
+    with pytest.raises(ClearMapDeprecationError, match=expected):
+        run_in_processes(_square, range(N_TASKS), processes=N_PROCESSES, workspace=object())

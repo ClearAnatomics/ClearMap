@@ -11,6 +11,7 @@ import re
 import pytest
 
 from ClearMap.Utils.exceptions import AssetNotFoundError, ClearMapNotImplementedError
+from ClearMap.Utils.utilities import CancelToken
 from ClearMap.pipeline_orchestrators import registration_orchestrator
 from ClearMap.pipeline_orchestrators.registration_orchestrator import (LANDMARKS_WEIGHT_MAX, LANDMARKS_WEIGHT_MIN,
                                                                      RegistrationProcessor, elastix_landmarks_weight)
@@ -34,7 +35,7 @@ class FakeRegistrationProcessor:
         self.folder = folder
         self.config = {'channels': {CHANNEL: {'params_files': PARAMS_FILES, 'landmarks_weights': landmarks_weights}}}
         self.registration_params_files = {CHANNEL: [folder / name for name in PARAMS_FILES]}
-        self.workspace = 'workspace'
+        self.cancel_token = CancelToken()
 
     def get_fixed_moving_channels(self, channel):
         return 'reference', channel

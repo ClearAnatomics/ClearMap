@@ -230,7 +230,8 @@ def stop_on_cancel(cancel_token, stop):
     return cancel_token.stop_with(stop)
 
 
-def run_in_processes(function, *iterables, processes, workspace=None) -> list:
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
+def run_in_processes(function, *iterables, processes, cancel_token=None) -> list:
     """
     Call function on the items of iterables, as :meth:`~concurrent.futures.Executor.map`, in worker processes, and
     return the results in the order of the items.
@@ -247,32 +248,28 @@ def run_in_processes(function, *iterables, processes, workspace=None) -> list:
         The arguments of the calls, one iterable per argument, as for ``map``.
     processes : int
         The number of worker processes, at least 1 (see :func:`sanitize_n_processes`).
-    workspace : Workspace2 or None
-        Holds the executor while the tasks run, for the Abort button (``stop_process`` cancels it).
+    cancel_token : CancelToken or None
+        The cancel token of the processor: a cancel (the Abort button) stops the tasks.
 
     Raises
     ------
     CanceledProcessing
-        If the Abort button canceled the tasks.
+        If cancel_token was canceled (the Abort button), while the tasks ran or before.
     BrokenProcessPool
         If a worker process died, e.g. killed for lack of memory.
     Exception
         The error of the first task which failed.
     """
     with CancelableProcessPoolExecutor(processes) as executor:
-        if workspace is not None:
-            workspace.executor = executor
         try:
-            futures = [executor.submit(function, *arguments) for arguments in zip(*iterables)]
-            _raise_the_first_error(futures)
+            with stop_on_cancel(cancel_token, executor.cancel):
+                futures = [executor.submit(function, *arguments) for arguments in zip(*iterables)]
+                _raise_the_first_error(futures)
         except BaseException as error:
-            if executor.canceled:  # The CancelledError or BrokenProcessPool of a cancel
+            if executor.canceled:  # The CancelledError, BrokenProcessPool or refused submit of a cancel
                 raise CanceledProcessing('The tasks were canceled') from error
             executor.stop_now()
             raise
-        finally:
-            if workspace is not None:
-                workspace.executor = None
     return [future.result() for future in futures]
 
 

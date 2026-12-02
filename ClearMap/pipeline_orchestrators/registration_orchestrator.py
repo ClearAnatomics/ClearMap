@@ -450,7 +450,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         result = resampling.resample(str(source_asset.path), resampled=str(resampled_asset.path),
                                      original_resolution=src_res,
                                      resampled_resolution=self.config['channels'][channel]['resampled_resolution'],
-                                     workspace=self.workspace,
+                                     cancel_token=self.cancel_token,
                                      **default_resample_parameter)
         try:
             pass
@@ -512,7 +512,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             'parameter_files': self.registration_params_files[channel],
 
             "result_directory": self.get_elx_asset('aligned', channel=channel).path.parent,
-            'workspace': self.workspace,  # FIXME: use semaphore instead
+            'cancel_token': self.cancel_token,
             'check_alignment_success': True
         }
 

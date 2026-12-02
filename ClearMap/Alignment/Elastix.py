@@ -76,11 +76,12 @@ import numpy as np
 from packaging.version import InvalidVersion, Version
 
 import ClearMap.Settings as settings
-from ClearMap.Utils.utilities import sanitize_n_processes
+from ClearMap.Utils.utilities import handle_deprecated_args, sanitize_n_processes, stop_on_cancel
 from ClearMap.IO import conversion, io_ops
 from ClearMap.IO.FileUtils import atomic_write
 from ClearMap.IO.source.backends.tif_backend import TifSource
-from ClearMap.Utils.exceptions import ClearMapIoException, ClearMapValueError, ClearMapRuntimeError, ElastixFailedError
+from ClearMap.Utils.exceptions import (CanceledProcessing, ClearMapIoException, ClearMapValueError,
+                                       ClearMapRuntimeError, ElastixFailedError)
 
 from ClearMap.IO.elastix_config import ElastixParser
 
@@ -684,9 +685,10 @@ def align_from_dict(align_parameters, landmarks_files, landmarks_weights=None):
         align(**align_parameters)  # WARNING: if using itk_mode, should use it to patch the files too
 
 
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def align(fixed_image, moving_image, affine_parameter_file=None, bspline_parameter_file=None,
           result_directory=None, processes=None,
-          workspace=None, moving_landmarks_path=None, fixed_landmarks_path=None,
+          cancel_token=None, moving_landmarks_path=None, fixed_landmarks_path=None,
           parameter_files=None,
           check_alignment_success=False, itk_mode=False):
     """
@@ -706,8 +708,8 @@ def align(fixed_image, moving_image, affine_parameter_file=None, bspline_paramet
         Elastic result directory.
     processes : int or None
         Number of threads to use.
-    workspace : Workspace
-        The workspace passed to the function to cath the executor to cancel the execution of the computation
+    cancel_token : CancelToken or None
+        The cancel token of the processor: a cancel (the Abort button) terminates elastix.
     moving_landmarks_path : str
         Path to the moving landmarks file.
     fixed_landmarks_path : str
@@ -772,35 +774,38 @@ def align(fixed_image, moving_image, affine_parameter_file=None, bspline_paramet
             cmd.extend(['-mp', f'{moving_landmarks_path}', '-fp', f'{fixed_landmarks_path}'])
         cmd.extend(['-out', f'{result_directory}'])
 
-        try:
-            # Check if sys.stdout has a valid file descriptor
-            if hasattr(sys.stdout, 'fileno') and callable(sys.stdout.fileno):
-                with subprocess.Popen(cmd, stdout=sys.stdout, stderr=sys.stdout) as proc:
-                    if workspace is not None:
-                        workspace.process = proc
-            else:
-                # If sys.stdout does not have a valid file descriptor, redirect output to subprocess.PIPE
-                # This could happen e.g. in an IDE
-                with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
-                    if workspace is not None:
-                        workspace.process = proc
-        except UnsupportedOperation:
-            try:
-                with subprocess.Popen(cmd) as proc:
-                    if workspace is not None:
-                        workspace.process = proc
-            except (subprocess.SubprocessError, OSError) as err:
-                raise ClearMapRuntimeError(f'Align: failed executing: {" ".join(cmd)}', command=' '.join(cmd)) from err
-        except (subprocess.SubprocessError, OSError) as err:
-            raise ClearMapRuntimeError(f'Align: failed executing: {" ".join(cmd)}', command=' '.join(cmd)) from err
-        finally:
-            if workspace is not None:
-                workspace.process = None
+        return_code = _run_elastix(cmd, cancel_token)
+        if cancel_token is not None and cancel_token.canceled:  # Terminated: its result is not a failed alignment
+            raise CanceledProcessing('The registration was canceled')
 
     if not itk_mode and check_alignment_success:
-        check_success(result_directory, return_code=proc.returncode, n_steps=len(parameter_files))
+        check_success(result_directory, return_code=return_code, n_steps=len(parameter_files))
 
     return result_directory
+
+
+def _stdout_if_it_is_a_file():
+    """Return sys.stdout if it is backed by a file descriptor (terminal, log file), else None.
+
+    io.StringIO, or the stdout replaced by an IDE such as Spyder, has a fileno() which raises UnsupportedOperation.
+    """
+    try:
+        sys.stdout.fileno()
+    except (AttributeError, UnsupportedOperation):
+        return None
+    return sys.stdout
+
+
+def _run_elastix(cmd, cancel_token):
+    """Run elastix until it ends, or until ``cancel_token`` is canceled and terminates it. Return its exit code."""
+    output_file_or_inherited = _stdout_if_it_is_a_file()
+    try:
+        with subprocess.Popen(cmd, stdout=output_file_or_inherited, stderr=output_file_or_inherited) as elastix_process:
+            with stop_on_cancel(cancel_token, elastix_process.terminate):
+                elastix_process.wait()
+    except (subprocess.SubprocessError, OSError) as err:
+        raise ClearMapRuntimeError(f'Align: failed executing: {" ".join(cmd)}', command=' '.join(cmd)) from err
+    return elastix_process.returncode
 
 
 def check_spaces(*paths):
