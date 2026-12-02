@@ -34,7 +34,7 @@ from ClearMap.ParallelProcessing.SharedMemoryManager import SharedMemmoryManager
 import ClearMap.Utils.Timer as tmr
 import ClearMap.Utils.tag_expression as te
 
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, sanitize_n_processes
+from ClearMap.Utils.utilities import run_in_processes, sanitize_n_processes
 from ClearMap.Utils.exceptions import ClearMapValueError
 
 
@@ -894,13 +894,8 @@ def align_layout(layout, axis_range=None, max_shifts=10, axis_mip=None,
         results = [_align(a.pre, a.post) for a in alignments]
     else:
         layout.sources_as_virtual()
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_align, [a.pre for a in alignments], [a.post for a in alignments])
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
-        results = list(results)
+        results = run_in_processes(_align, [a.pre for a in alignments], [a.post for a in alignments],
+                                   processes=processes, workspace=workspace)
 
     for a,r in zip(layout.alignments, results):
         a.shifts = r[0]
@@ -1518,13 +1513,7 @@ def place_layout(layout, min_quality = None, method = 'optimization',
     if processes == 0:
         results = [_place(d,q,s) for d,q,s in zip(displacements, qualities, status)]
     else:
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_place, displacements, qualities, status)
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
-        results = list(results)
+        results = run_in_processes(_place, displacements, qualities, status, processes=processes, workspace=workspace)
 
     positions_new = np.array([r[0] for r in results])
     components = [r[1] for r in results]
@@ -1818,13 +1807,7 @@ def _optimize_slice_positions(positions, components, processes = None, workspace
         if processes > 1:
             M = [SharedMemmoryManager.insert(m) for m in M]
             X = [SharedMemmoryManager.insert(x) for x in X]
-            with CancelableProcessPoolExecutor(min(processes, ndim)) as executor:
-                shifts = executor.map(_optimize_shifts, M, X)
-                if workspace is not None:
-                    workspace.executor = executor
-            if workspace is not None:
-                workspace.executor = None
-            shifts = list(shifts)
+            shifts = run_in_processes(_optimize_shifts, M, X, processes=min(processes, ndim), workspace=workspace)
             shifts = np.array(shifts).T
         else:
             shifts = [np.linalg.lstsq(-M[e], X[e], rcond=None)[0] for e in range(ndim)]
@@ -2150,15 +2133,9 @@ def stitch_layout(layout, sink, method = 'interpolation', processes = None, verb
     else:
         #for l in layout_slices:
         #  l.sources_as_virtual();
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_stitch, layout_slices, range(n_slices))
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
+        run_in_processes(_stitch, layout_slices, range(n_slices), processes=processes, workspace=workspace)
         if verbose:
             timer.print_elapsed_time('Stitching: parallel stitching wobbly layout done. Gathering results!')
-        _ = list(results)
 
     if verbose:
         timer.print_elapsed_time('Stitching: stitching wobbly layout done!')
