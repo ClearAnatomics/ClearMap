@@ -397,6 +397,18 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             except FileNotFoundError as err:
                 warnings.warn(f'Could not copy/link/stack {channel=}, files not found; {err}')
 
+    def convert_tiles_required_to_stitch(self, channels: list[str]) -> None:
+        """
+        Convert the tiles which the stitching of channels requires: those of the channels set to use npy files whose
+        tiles are not all converted yet (see :meth:`should_convert_tiles`). Never forced: converted tiles stay.
+
+        The one conversion of a run: :meth:`stitch` calls it, and the stitching tab before its own progress dialog.
+        The other conversions are asked for by the user, for one channel (:meth:`prepare_channel_raw_data`).
+        """
+        for channel in channels:
+            if self.should_convert_tiles(channel):
+                self.convert_tiles_channel(channel)
+
     def should_convert_tiles(self, channel, *, force=False) -> bool:
         """Whether the tiles of channel are to be converted to numpy files: it is set to use them, and they are not
         there yet (or force)"""
@@ -421,9 +433,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 self.copy_or_stack(channel)  # Nothing to stitch, idempotent
 
         channels = self.channels_to_stitch()
-        for channel in channels:
-            if self.should_convert_tiles(channel):
-                self.convert_tiles_channel(channel)
+        self.convert_tiles_required_to_stitch(channels)
         for channel in channels:
             self.stitch_channel(channel)
             if self.stopped:
