@@ -79,6 +79,46 @@ def is_headless() -> bool:
     )
 
 
+def handle_deprecated_args(deprecated_args_map, *, since, hard=False):
+    """
+    Decorator to handle deprecated keyword arguments.
+
+    By default, an old argument is renamed to its new one, with a DeprecationWarning. With ``hard=True``, it is refused:
+    the function is not called and ClearMapDeprecationError names the replacement. Use ``hard`` when only ClearMap
+    itself passed the old argument, or when its value has no equivalent under the new name; the old argument is then
+    removed from the signature of the decorated function.
+
+    Parameters
+    ----------
+    deprecated_args_map : dict
+        Dictionary mapping old argument names to new ones.
+    since : str
+        The ClearMap version which deprecated (or, with ``hard``, removed) the old arguments, named in the message.
+    hard : bool
+        Refuse the old arguments instead of renaming them.
+
+    Raises
+    ------
+    ClearMapDeprecationError
+        With ``hard=True``, if an old argument is passed.
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for old_arg, new_arg in deprecated_args_map.items():
+                if old_arg in kwargs:
+                    if hard:
+                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed in "
+                                                       f"ClearMap {since}, use '{new_arg}' instead.")
+                    else:
+                        warnings.warn(f"The '{old_arg}' argument is deprecated since ClearMap {since}, use '{new_arg}' "
+                                      f"instead.", DeprecationWarning)
+                        kwargs[new_arg] = kwargs.pop(old_arg)
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
 class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     """
     A :class:`~concurrent.futures.ProcessPoolExecutor` that can be shut down by another thread than the one using it.
@@ -330,46 +370,6 @@ def bytes_to_human(num):
     else:
         warnings.warn(f'Unable to convert {num} bytes to human-readable format. ')
         return f"{num:.2f} bytes"
-
-
-def handle_deprecated_args(deprecated_args_map, *, since, hard=False):
-    """
-    Decorator to handle deprecated keyword arguments.
-
-    By default, an old argument is renamed to its new one, with a DeprecationWarning. With ``hard=True``, it is refused:
-    the function is not called and ClearMapDeprecationError names the replacement. Use ``hard`` when only ClearMap
-    itself passed the old argument, or when its value has no equivalent under the new name; the old argument is then
-    removed from the signature of the decorated function.
-
-    Parameters
-    ----------
-    deprecated_args_map : dict
-        Dictionary mapping old argument names to new ones.
-    since : str
-        The ClearMap version which deprecated (or, with ``hard``, removed) the old arguments, named in the message.
-    hard : bool
-        Refuse the old arguments instead of renaming them.
-
-    Raises
-    ------
-    ClearMapDeprecationError
-        With ``hard=True``, if an old argument is passed.
-    """
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            for old_arg, new_arg in deprecated_args_map.items():
-                if old_arg in kwargs:
-                    if hard:
-                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed in "
-                                                       f"ClearMap {since}, use '{new_arg}' instead.")
-                    else:
-                        warnings.warn(f"The '{old_arg}' argument is deprecated since ClearMap {since}, use '{new_arg}' "
-                                      f"instead.", DeprecationWarning)
-                        kwargs[new_arg] = kwargs.pop(old_arg)
-            return func(*args, **kwargs)
-        return wrapper
-    return decorator
 
 
 def substitute_deprecated_arg(old_arg, new_arg, old_arg_name, new_arg_name):
