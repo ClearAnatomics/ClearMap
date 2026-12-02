@@ -919,7 +919,7 @@ class Workspace2:  # REFACTOR: subclass dict
                                          f'({matching_types}). Could not pick one.')
         return asset
 
-    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'})
+    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'}, since='3.0.0')
     def filename(self, asset_type, channel=None,
                  sample_id=None, asset_sub_type=None,
                  subdirectory=None, extension=None, version=None):
@@ -959,7 +959,7 @@ class Workspace2:  # REFACTOR: subclass dict
             asset.subdirectory = subdirectory
         return asset.path
 
-    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'})
+    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'}, since='3.0.0')
     def source(self, asset_type, channel=None,
                  sample_id=None, asset_sub_type=None,
                  subdirectory=None, extension=None, version=None, **kwargs):

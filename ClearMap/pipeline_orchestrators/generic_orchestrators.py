@@ -445,7 +445,7 @@ class OrchestratorBase(BusSubscriberMixin):
 
     @handle_deprecated_args(
         {'postfix': 'asset_sub_type',
-         'prefix': 'sample_id'}
+         'prefix': 'sample_id'}, since='3.0.0'
     )
     def get(self, asset_type, channel, asset_sub_type=None, **kwargs):   # channel and asset_sub_type defined for completion
         """

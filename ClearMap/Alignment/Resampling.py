@@ -396,7 +396,7 @@ def resample_resolution(original_shape=None, resampled_shape=None,
     'sink_shape': 'resampled_shape',
     'source_resolution': 'original_resolution',
     'sink_resolution': 'resampled_resolution'
-})
+}, since='3.0.0')
 def resample_factor(original_shape=None, resampled_shape=None,
                     original_resolution=None, resampled_resolution=None,
                     original=None, resampled=None,
@@ -472,7 +472,7 @@ def resample_factor(original_shape=None, resampled_shape=None,
     'sink_shape': 'resampled_shape',
     'source_resolution': 'original_resolution',
     'sink_resolution': 'resampled_resolution'
-})
+}, since='3.0.0')
 def resample(original, resampled=None,
              original_shape=None, resampled_shape=None,
              original_resolution=None, resampled_resolution=None, orientation=None,
@@ -740,7 +740,7 @@ def resample_inverse(resampled, original=None,
     'sink_shape': 'resampled_shape',
     'source_resolution': 'original_resolution',
     'sink_resolution': 'resampled_resolution'
-})
+}, since='3.0.0')
 def resample_points(original_points, resampled_points=None,
                     original_shape=None, resampled_shape=None,
                     original_resolution=None, resampled_resolution=None,

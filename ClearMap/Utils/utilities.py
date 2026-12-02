@@ -332,7 +332,7 @@ def bytes_to_human(num):
         return f"{num:.2f} bytes"
 
 
-def handle_deprecated_args(deprecated_args_map, *, hard=False):  # FIXME: add a version_changed argument
+def handle_deprecated_args(deprecated_args_map, *, since, hard=False):
     """
     Decorator to handle deprecated keyword arguments.
 
@@ -345,6 +345,8 @@ def handle_deprecated_args(deprecated_args_map, *, hard=False):  # FIXME: add a 
     ----------
     deprecated_args_map : dict
         Dictionary mapping old argument names to new ones.
+    since : str
+        The ClearMap version which deprecated (or, with ``hard``, removed) the old arguments, named in the message.
     hard : bool
         Refuse the old arguments instead of renaming them.
 
@@ -359,11 +361,11 @@ def handle_deprecated_args(deprecated_args_map, *, hard=False):  # FIXME: add a 
             for old_arg, new_arg in deprecated_args_map.items():
                 if old_arg in kwargs:
                     if hard:
-                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed, "
-                                                       f"use '{new_arg}' instead.")
+                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed in "
+                                                       f"ClearMap {since}, use '{new_arg}' instead.")
                     else:
-                        warnings.warn(f"The '{old_arg}' argument is deprecated, use '{new_arg}' instead.",
-                                      DeprecationWarning)
+                        warnings.warn(f"The '{old_arg}' argument is deprecated since ClearMap {since}, use '{new_arg}' "
+                                      f"instead.", DeprecationWarning)
                         kwargs[new_arg] = kwargs.pop(old_arg)
             return func(*args, **kwargs)
         return wrapper
