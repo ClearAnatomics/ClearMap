@@ -662,13 +662,6 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
             self._bind_btn(btn_name, func, channel, page_widget, **kwargs)
         self.ui.runChannelsCheckableListWidget.set_item_checked(channel, self.params[channel].shared.run)
 
-    def convert_tiles(self) -> None:
-        if not self.sample_manager.has_tiles():
-            return
-        self.wrap_step('Converting tiles', self.worker.convert_tiles,
-                       step_kw_args={'_force': True}, n_steps=0,
-                       abort_func=self.worker.stop_process, save_cfg=False, nested=False)
-
     def set_run_channel(self, _, state: bool, channel: str) -> None:
         """
         Set the channels to run the stitching on
@@ -696,8 +689,9 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
             choice = option_dialog('Convert tiles', 'This operation is much slower with tiff files. '
                                                     'Convert to npy for efficiency ?',
                                    options=choices)
-            if choice == choices.index('Yes'):
-                self.convert_tiles()
+            if choice == choices.index('Yes'):  # The tiles of this channel only, as asked
+                self.wrap_step('Converting tiles', self.worker.prepare_channel_raw_data, step_args=[channel],
+                               n_steps=0, abort_func=self.worker.stop_process, save_cfg=False, nested=False)
             elif choice == choices.index('Cancel'):
                 return 'cancel'
         return None
@@ -750,7 +744,9 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
         stitcher = self.worker
         channels = stitcher.channels_to_stitch()
         if any(stitcher.should_convert_tiles(channel) for channel in channels):
-            self.convert_tiles()  # Before the progress dialog of the stitching: it has its own
+            # Before the progress dialog of the stitching, in one of its own. Only what the run requires
+            self.wrap_step('Converting tiles', stitcher.convert_tiles_required_to_stitch, step_args=[channels],
+                           n_steps=0, abort_func=stitcher.stop_process, save_cfg=False, nested=False)
             if stitcher.stopped:
                 return
         try:

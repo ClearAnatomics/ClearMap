@@ -7,6 +7,8 @@ The tiles are stitched for real, only the graph library of the rigid alignment (
 orchestrators do not need) is replaced by plain Python: the layouts of a few tiles are small.
 """
 import collections
+import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,6 +18,7 @@ from scipy import ndimage
 from ClearMap.Alignment.Stitching import layout_graph_utils, stitching_rigid
 from ClearMap.Utils.exceptions import AssetNotFoundError, MissingRequirementException
 from ClearMap.Utils.progress import ProgressWatcherBase
+from ClearMap.gui.tabs import StitchingTab
 
 from .conftest import RAW_FOLDER_NAME
 
@@ -349,6 +352,46 @@ def test_the_conversion_of_the_tiles_shows_its_progress_one_tile_at_a_time(stitc
     counted_lines = [line for line in capfd.readouterr().out.splitlines() if pattern.search(line)]  # Also the workers
     assert n_tiles > 1
     assert len(counted_lines) == n_tiles  # The bar reaches its end
+
+
+class _StitchingTabOnARealWorker:
+    """The stitching tab of the GUI, without Qt: its steps run directly, except the stitching proper"""
+    run_stitching = StitchingTab.run_stitching
+
+    def __init__(self, worker):
+        self.worker = worker
+        self.sample_manager = worker.sample_manager
+        self.main_window = SimpleNamespace(progress_watcher=SimpleNamespace(finish=lambda: None),
+                                           print_status_msg=print)
+
+    def wrap_step(self, task_name, func, step_args=None, step_kw_args=None, **kwargs):
+        if task_name != 'Stitching':  # The tests are about what is converted before it
+            func(*(step_args or []), **(step_kw_args or {}))
+
+    def update_plotable_channels(self):
+        pass
+
+
+def test_run_stitching_does_not_convert_the_tiles_of_a_channel_which_is_not_set_to_run(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True},
+                                                          'derived': {'use_npy': True, 'run': False}}}})
+
+    _StitchingTabOnARealWorker(stitching).run_stitching()
+
+    assert stitching.sample_manager.has_npy('main')
+    assert not stitching.sample_manager.has_npy('derived')
+
+
+def test_run_stitching_does_not_convert_converted_tiles_again(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}, 'derived': {'use_npy': True}}}})
+    stitching.convert_tiles_channel('main')
+    main_tiles = stitching.get('raw', channel='main').variant(extension='.npy').file_list
+    converted_at = [os.stat(tile).st_mtime_ns for tile in main_tiles]
+
+    _StitchingTabOnARealWorker(stitching).run_stitching()
+
+    assert stitching.sample_manager.has_npy('derived')
+    assert [os.stat(tile).st_mtime_ns for tile in main_tiles] == converted_at
 
 def _point_main_to_a_folder_without_tiles(experiment, tmp_path):
     """A typo in the path of the tiles (P0014): the expression is a tiled one, no file matches it"""
