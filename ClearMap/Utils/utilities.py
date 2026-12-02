@@ -116,21 +116,6 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
         """Whether :meth:`cancel` was called"""
         return self._canceled
 
-    def immediate_shutdown(self):
-        import psutil  # Not at the top: the installation script imports this module before psutil is installed
-        with self._shutdown_lock:
-            self._shutdown_thread = True
-            # statuses = [psutil.Process(_proc.pid).status() for _proc in self._processes.values()]
-            terminated_procs = 0
-            for proc in self._processes.values():
-                status = psutil.Process(proc.pid).status()
-                if status == 'sleeping':
-                    proc.terminate()
-                    terminated_procs += 1
-            if not terminated_procs:
-                for proc in self._processes.values():
-                    proc.terminate()
-
 
 def run_in_processes(function, *iterables, processes, workspace=None) -> list:
     """
