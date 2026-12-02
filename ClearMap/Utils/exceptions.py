@@ -40,10 +40,13 @@ ClearMapWarning  (also RuntimeWarning; issued with ``warnings.warn``, not raised
 ├── SubscriberFailedWarning
 ├── ReversedRegistrationWarning
 └── ReferenceNotAutofluorescenceWarning
+
+CanceledProcessing  (a BrokenProcessPool, not a ClearMapException)
 """
 from __future__ import annotations
 
 import inspect
+from concurrent.futures.process import BrokenProcessPool
 from enum import Enum
 from typing import Iterable, Tuple
 from dataclasses import dataclass
@@ -333,6 +336,10 @@ class WorkerProcessDiedError(ClearMapRuntimeError):
     """A worker process of a parallel step died (e.g. killed for lack of memory): the step did not finish."""
     user_title = 'Worker Process Died'
     user_hint = 'Lower the number of processes of the step in the performance settings, then run it again.'
+
+
+class CanceledProcessing(BrokenProcessPool):  # TODO: better inheritance
+    pass
 
 
 class ClearMapIoException(ClearMapException, IOError):

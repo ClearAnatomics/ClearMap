@@ -93,7 +93,6 @@ Typical advanced-user pattern::
 import sys
 import warnings
 from abc import ABC, abstractmethod
-from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Any, Optional, Final, Callable, TYPE_CHECKING, Sequence, ClassVar, Iterable
@@ -106,6 +105,7 @@ from ClearMap.config.compound_keys import (CompoundKey, compound_channel_key, co
 from ClearMap.Utils.event_bus import BusSubscriberMixin
 from ClearMap.Utils.exceptions import (ClearMapRuntimeError, ClearMapValueError, ClearMapConfigError,
                                        ClearMapNotImplementedError, MissingChannelError, MissingRequirementException)
+from ClearMap.Utils.exceptions import CanceledProcessing  # noqa: F401  Moved to exceptions, still imported from here
 from ClearMap.Utils.progress import ProgressWatcherBase
 from ClearMap.Utils.utilities import handle_deprecated_args, infer_origin_from_caller
 from ClearMap.config.config_adjusters.dict_ops import deep_freeze
@@ -1152,8 +1152,3 @@ class GroupOrchestratorBase:
              Must be implemented by concrete subclasses.
          """
         raise NotImplementedError
-
-
-
-class CanceledProcessing(BrokenProcessPool):  # TODO: better inheritance
-    pass
