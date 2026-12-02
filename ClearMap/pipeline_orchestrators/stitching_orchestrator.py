@@ -57,7 +57,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         """The stitchable channels of the sample (see SampleManager.stitchable_channels)"""
         return self.sample_manager.stitchable_channels
 
-    def setup(self, sample_manager: Optional[SampleManager] = None, convert_tiles: bool = False):
+    def setup(self, sample_manager: Optional[SampleManager] = None):
         """
         Attach the workspace of the sample, then set up the stitching proper once the sample is ready for it.
 
@@ -80,16 +80,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             return  # Otherwise, nothing to stitch: not set up, and nothing to say
 
         self.register_in_workspace()
-        if convert_tiles:
-            self.convert_tiles()  # TODO: check if needed
         self._setup_done = True
-
-    @check_stopped
-    def convert_tiles(self, _force=False):
-        """Convert list of input files to numpy files for efficiency reasons"""
-        for channel in self.channels:
-            self.convert_tiles_channel(channel, _force=_force)
-        self.update_watcher_main_progress()
 
     def convert_tiles_channel(self, channel, _force=False):
         self.stack_columns(channel)  # Tiles of one file per plane: their columns are converted
@@ -491,12 +482,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
     def align_channel_rigid(self, channel, _force=False):
         self.stack_columns(channel)
         if not self.sample_manager.check_has_all_tiles(channel):
-            if self.sample_manager.use_npy(channel):
-                self.convert_tiles_channel(channel)
-                if not self.sample_manager.check_has_all_tiles(channel):
-                    raise MissingRequirementException(f'Channel {channel} missing tiles')
-            else:
-                raise MissingRequirementException(f'Channel {channel} missing tiles')
+            raise MissingRequirementException(f'Channel {channel} missing tiles')
         self.set_watcher_step(f'Stitching {channel} rigid')
         rigid_cfg = self.config['channels'][channel]['rigid']
 
