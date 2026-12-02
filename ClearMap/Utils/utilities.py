@@ -19,12 +19,13 @@ import re
 import sys
 import threading
 import warnings
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from enum import IntEnum
 import functools
 from typing import List
 
-from ClearMap.Utils.exceptions import ClearMapTypeError, ClearMapValueError
+from ClearMap.Utils.exceptions import CanceledProcessing, ClearMapTypeError, ClearMapValueError
 
 
 # The environment variables with which Slurm tells a job how many CPUs it may use (the cores of the node are not its own)
@@ -89,10 +90,31 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._shutdown_serializer = threading.Lock()
+        self._canceled = False
 
     def shutdown(self, wait=True, *, cancel_futures=False):
         with self._shutdown_serializer:
             super().shutdown(wait=wait, cancel_futures=cancel_futures)
+
+    def stop_now(self):
+        """
+        Stop without waiting for the running tasks: kill the workers and cancel the tasks not started. The futures of
+        the killed tasks raise :class:`BrokenProcessPool`, the others :class:`~concurrent.futures.CancelledError`.
+        """
+        workers = list((self._processes or {}).values())  # WARNING: private, the pool has no public way to its workers
+        for worker in workers:  # Before the shutdown: a shutdown waiting in another thread then has nothing to wait for
+            worker.terminate()
+        self.shutdown(wait=False, cancel_futures=True)
+
+    def cancel(self):
+        """Stop now, as the user asked (the Abort button): :func:`run_in_processes` raises CanceledProcessing"""
+        self._canceled = True
+        self.stop_now()
+
+    @property
+    def canceled(self) -> bool:
+        """Whether :meth:`cancel` was called"""
+        return self._canceled
 
     def immediate_shutdown(self):
         import psutil  # Not at the top: the installation script imports this module before psutil is installed
@@ -108,6 +130,63 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
             if not terminated_procs:
                 for proc in self._processes.values():
                     proc.terminate()
+
+
+def run_in_processes(function, *iterables, processes, workspace=None) -> list:
+    """
+    Call function on the items of iterables, as :meth:`~concurrent.futures.Executor.map`, in worker processes, and
+    return the results in the order of the items.
+
+    The first task which fails stops all the others at once, and its error is raised with a note naming the task.
+    ``executor.map`` in a ``with`` block instead waits for every other task before raising (hours for a stitching),
+    and the Abort button cannot stop it meanwhile: the ``with`` block holds the shutdown of the pool.
+
+    Parameters
+    ----------
+    function : callable
+        Picklable, called once per item of iterables.
+    *iterables
+        The arguments of the calls, one iterable per argument, as for ``map``.
+    processes : int
+        The number of worker processes, at least 1 (see :func:`sanitize_n_processes`).
+    workspace : Workspace2 or None
+        Holds the executor while the tasks run, for the Abort button (``stop_process`` cancels it).
+
+    Raises
+    ------
+    CanceledProcessing
+        If the Abort button canceled the tasks.
+    BrokenProcessPool
+        If a worker process died, e.g. killed for lack of memory.
+    Exception
+        The error of the first task which failed.
+    """
+    with CancelableProcessPoolExecutor(processes) as executor:
+        if workspace is not None:
+            workspace.executor = executor
+        try:
+            futures = [executor.submit(function, *arguments) for arguments in zip(*iterables)]
+            _raise_the_first_error(futures)
+        except BaseException as error:
+            if executor.canceled:  # The CancelledError or BrokenProcessPool of a cancel
+                raise CanceledProcessing('The tasks were canceled') from error
+            executor.stop_now()
+            raise
+        finally:
+            if workspace is not None:
+                workspace.executor = None
+    return [future.result() for future in futures]
+
+
+def _raise_the_first_error(futures):
+    """Wait for futures, and raise the error of the first one which fails"""
+    for future in as_completed(futures):
+        error = future.exception()  # Raises CancelledError if the task was canceled
+        if error is None:
+            continue
+        if not isinstance(error, BrokenProcessPool):  # A dead worker fails all the pending tasks, not only this one
+            error.add_note(f'Task {futures.index(future) + 1} of {len(futures)} failed: the other tasks were stopped.')
+        raise error
 
 
 def title_to_snake(string):
