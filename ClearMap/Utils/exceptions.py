@@ -13,6 +13,7 @@ ClearMapException
 ├── ClearMapValueError  (also ValueError)
 │   └── ParamsOrientationError
 ├── ClearMapRuntimeError  (also RuntimeError)
+├── ClearMapDeprecationError  (also TypeError)
 ├── ClearMapIoException  (also IOError)
 │   ├── SourceModuleNotFoundError
 │   ├── IncompatibleSource
@@ -295,6 +296,18 @@ class ElastixFailedError(ClearMapRuntimeError):
 
 class ClearMapTypeError(ClearMapException, TypeError):
     """An argument or value is of a type ClearMap does not accept here (raised by ClearMap, not by the language)."""
+    severity = Severity.FATAL
+
+
+class ClearMapDeprecationError(ClearMapException, TypeError):
+    """
+    A removed argument was passed: the message names its replacement.
+
+    Raised by :func:`~ClearMap.Utils.utilities.handle_deprecated_args` with ``hard=True``, where a warning would let a
+    missed caller keep working the old way (an argument only ClearMap itself passed, or whose value has no equivalent
+    under the new name).
+    """
+
     severity = Severity.FATAL
 
 

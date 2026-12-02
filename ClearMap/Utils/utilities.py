@@ -26,7 +26,8 @@ from enum import IntEnum
 import functools
 from typing import List
 
-from ClearMap.Utils.exceptions import CanceledProcessing, ClearMapTypeError, ClearMapValueError
+from ClearMap.Utils.exceptions import (CanceledProcessing, ClearMapDeprecationError, ClearMapTypeError,
+                                       ClearMapValueError)
 
 
 # The environment variables with which Slurm tells a job how many CPUs it may use (the cores of the node are not its own)
@@ -331,28 +332,39 @@ def bytes_to_human(num):
         return f"{num:.2f} bytes"
 
 
-def handle_deprecated_args(deprecated_args_map):  # FIXME: add a version_changed argument
+def handle_deprecated_args(deprecated_args_map, *, hard=False):  # FIXME: add a version_changed argument
     """
-    Decorator to handle deprecated arguments by renaming them.
-    It takes a dictionary and renames old arguments to new ones.
+    Decorator to handle deprecated keyword arguments.
+
+    By default, an old argument is renamed to its new one, with a DeprecationWarning. With ``hard=True``, it is refused:
+    the function is not called and ClearMapDeprecationError names the replacement. Use ``hard`` when only ClearMap
+    itself passed the old argument, or when its value has no equivalent under the new name; the old argument is then
+    removed from the signature of the decorated function.
 
     Parameters
     ----------
     deprecated_args_map : dict
         Dictionary mapping old argument names to new ones.
+    hard : bool
+        Refuse the old arguments instead of renaming them.
 
-    Returns
-    -------
-
+    Raises
+    ------
+    ClearMapDeprecationError
+        With ``hard=True``, if an old argument is passed.
     """
     def decorator(func):
         @functools.wraps(func)
         def wrapper(*args, **kwargs):
             for old_arg, new_arg in deprecated_args_map.items():
                 if old_arg in kwargs:
-                    warnings.warn(f"The '{old_arg}' argument is deprecated, use '{new_arg}' instead.",
-                                  DeprecationWarning)
-                    kwargs[new_arg] = kwargs.pop(old_arg)
+                    if hard:
+                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed, "
+                                                       f"use '{new_arg}' instead.")
+                    else:
+                        warnings.warn(f"The '{old_arg}' argument is deprecated, use '{new_arg}' instead.",
+                                      DeprecationWarning)
+                        kwargs[new_arg] = kwargs.pop(old_arg)
             return func(*args, **kwargs)
         return wrapper
     return decorator
