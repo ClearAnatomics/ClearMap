@@ -301,8 +301,11 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         """
         Whether the working asset of channel (see :meth:`prepare_channel_raw_data`) is missing, or force.
         A tiled channel has a working asset (the npy tiles) only if it is set to use npy, it can be stitched from tif.
+        Once it is stitched, it needs none: the steps after the stitching use the stitched volume.
         """
         if self.sample_manager.is_tiled(channel):
+            if not force and self.sample_manager.get('stitched', channel=channel).exists:
+                return False
             return self.should_convert_tiles(channel, force=force)
         return force or not self.sample_manager.get('stitched', channel=channel).exists
 

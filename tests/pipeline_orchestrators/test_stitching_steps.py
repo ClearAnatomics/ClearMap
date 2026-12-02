@@ -314,6 +314,18 @@ def test_opening_an_experiment_converts_no_tiles_the_gui_asks_first(stitching, e
 
     assert not experiment.sample_manager.has_npy('main')
 
+
+def test_a_stitched_channel_is_not_converted_again_unless_asked(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}}}})
+    stitched = stitching.get('stitched', channel='main').path
+    stitched.parent.mkdir(parents=True, exist_ok=True)
+    np.save(stitched, np.zeros(TILE_SHAPE, np.uint16))
+
+    assert not stitching.needs_raw_data_preparation('main')
+    assert 'main' not in stitching.prepare_all_channels_raw_data()
+    assert not stitching.sample_manager.has_npy('main')
+    assert stitching.needs_raw_data_preparation('main', force=True)  # The re-import button
+
 def _point_main_to_a_folder_without_tiles(experiment, tmp_path):
     """A typo in the path of the tiles (P0014): the expression is a tiled one, no file matches it"""
     path = tmp_path / RAW_FOLDER_NAME / 'typo' / 'main_X<X,2>.ome.tif'
