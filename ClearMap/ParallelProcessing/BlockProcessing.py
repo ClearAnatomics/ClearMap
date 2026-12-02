@@ -78,7 +78,7 @@ from ClearMap.IO import source_initialization, io_ops
 ###############################################################################
 ### Default parameter
 ###############################################################################
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, sanitize_n_processes
+from ClearMap.Utils.utilities import run_in_processes, sanitize_n_processes
 
 default_size_max = None
 """Default maximal size of a block.
@@ -244,21 +244,7 @@ def process(function, source, sink = None,
     #from bounded_pool_executor import BoundedProcessPoolExecutor
     #with BoundedProcessPoolExecutor(max_workers=processes) as executor:
     #   executor.map(function, source_blocks, sink_blocks)
-    with CancelableProcessPoolExecutor(max_workers=processes) as executor:
-      if workspace is not None:
-        workspace.executor = executor
-
-      jobs = list(zip(source_blocks, sink_blocks))
-
-      futures = [executor.submit(func, *args) for args in jobs]
-
-      result = []
-      for i, f in enumerate(futures):
-        r = f.result()
-        result.append(r)
-
-      if workspace is not None:
-        workspace.executor = None
+    result = run_in_processes(func, source_blocks, sink_blocks, processes=processes, workspace=workspace)
 
   if verbose:
     timer.print_elapsed_time(f"Processed {n_blocks:d} blocks with function {function.__name__!r}")
