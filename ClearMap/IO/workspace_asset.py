@@ -356,7 +356,7 @@ class Asset:
         return self._name_parts_for(self.channel_spec.name if self.channel_spec else None)
 
     def _name_parts_for(self, channel: ChannelId | None, with_status: bool = True):
-        if self.type_spec.is_expression():
+        if self.type_spec.is_expression() or self.type_spec.fixed_file_name:
             return [self.type_spec.basename]
         parts = (self.status if with_status else None, self.sample_id, channel,
                  self.type_spec.name)  # WARNING: if only basename, no asset_sub_type

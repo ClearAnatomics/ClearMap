@@ -215,22 +215,27 @@ CHANNELS_ASSETS_TYPES_CONFIG = {
 
 
 """
-Assets that are not channel specific but global per sample.
+Assets that are not channel specific but global per sample: the log files of the experiment folder, written by the
+GUI from the moment the folder is chosen, so named whatever the sample id and the status (fixed_file_name).
 """
 GLOBAL_ASSETS_TYPES_CONFIG = {
     'info': {
         'file_format_category': 'log',
         'resource_type': 'logs',
-        'relevant_pipelines': ['all']
+        'relevant_pipelines': ['all'],
+        'fixed_file_name': True,
     },
     'progress': {
         'file_format_category': 'log',
         'resource_type': 'logs',
-        'relevant_pipelines': ['all']
+        'relevant_pipelines': ['all'],
+        'fixed_file_name': True,
     },
     'error': {
         'file_format_category': 'error_log',
         'resource_type': 'logs',
-        'relevant_pipelines': ['all']
+        'relevant_pipelines': ['all'],
+        'basename': 'errors',
+        'fixed_file_name': True,
     },
 }
