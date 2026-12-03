@@ -29,6 +29,14 @@ class FakeAsset:
         return 100, 100, 100
 
 
+class FakeWorkspace:
+    """Its stitched image exists"""
+    debug = False
+
+    def get(self, asset_type, channel, **kwargs):
+        return FakeAsset()
+
+
 class FakeCellDetector:
     """What run_cell_detection uses of a CellDetector"""
     run_cell_detection = CellDetector.run_cell_detection
@@ -40,7 +48,7 @@ class FakeCellDetector:
     def __init__(self):
         self.channel = CHANNEL
         self.cancel_token = CancelToken()
-        self.workspace = SimpleNamespace(debug=False)
+        self.workspace = FakeWorkspace()
         detection = {'background_correction': {'diameter': [7, 7]}, 'maxima_detection': {'shape': 5, 'h_max': None},
                      'shape_detection': {'threshold': 700}}
         self.config = {'detection': detection}

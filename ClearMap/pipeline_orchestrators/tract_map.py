@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ClearMap.IO import io_ops, source_geometry
+from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 from ClearMap.IO.source.backends.mmp_backend import MMPSource
 from ClearMap.IO.workspace2 import Workspace2
 
@@ -87,6 +88,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
             self._setup_done = False
             warnings.warn(f'SampleManager not set up yet. Setting TractMapProcessor up defered.')
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def create_test_dataset(self, slicing):
         self.workspace.create_debug('stitched', channel=self.channel, slicing=slicing)
         self.update_watcher_main_progress()
@@ -100,6 +102,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
 
         return tuple(clip_vals)  # e.g. (low, high)
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def _compute_uniques(self):
         sampling = self.config['binarization']['decimation_ratio']
         if self.uniques is None or sampling != self.sampling:
@@ -160,6 +163,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         except Exception:
             return 100  # safe fallback
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def binarize(self, clip_low, clip_high):
         n_blocks = self._estimate_n_blocks('binarize')
         self.prepare_watcher_for_substep(n_blocks, self.block_re, 'Binarization', increment_main=True)
@@ -413,11 +417,10 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         self.update_watcher_main_progress()
         print('TractMap voxelization finished')
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def plot_binarization_levels(self, low_spin_box, high_spin_box):  # TODO: default=None and create dialog if missing
         from ClearMap.Visualization.Qt import Plot3d as q_plot_3d
         asset = self.get('stitched', channel=self.channel)
-        if not asset.exists:  # FIXME: could compute
-            raise MissingRequirementException(f'plot_binarization_levels missing file: {asset} {asset.path} not found')
 
         dv = q_plot_3d.plot(asset.path, title=f'Binarization levels', arrange=False)[0]
         dv._add_hi_lo_lut(low_spin_box, high_spin_box)

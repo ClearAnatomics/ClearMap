@@ -104,7 +104,7 @@ import ClearMap.ImageProcessing.Experts.Cells as cell_detection
 # noinspection PyPep8Naming
 import ClearMap.Analysis.Measurements.Voxelization as voxelization
 
-from ClearMap.Utils.exceptions import MissingRequirementException, MissingAssetError, AssetNotFoundError
+from ClearMap.Utils.exceptions import MissingRequirementException, AssetNotFoundError
 from ClearMap.Utils.utilities import sanitize_n_processes
 from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 
@@ -232,6 +232,7 @@ class CellDetector(ChannelPipelineOrchestrator):
                             scale=scale, title='Cell density (voxelized)', lut='flame',
                             arrange=arrange, parent=parent)
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def create_test_dataset(self, slicing, debug='debug'):
         previous_status = self.workspace.debug
         self.workspace.debug = debug
@@ -359,6 +360,7 @@ class CellDetector(ChannelPipelineOrchestrator):
         finally:
             self.workspace.debug = False
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def _detect_cells(self, *, tuning, save_maxima, save_shape, save_as_binary_mask):
         """The cell detection of run_cell_detection, on the image of the status it set (the tuning subset if tuning)"""
         cell_detection_param = copy.deepcopy(cell_detection.default_cell_detection_parameter)
@@ -395,8 +397,6 @@ class CellDetector(ChannelPipelineOrchestrator):
 
         # TODO: round to processors
         stitched_asset = self.get('stitched', channel=self.channel)
-        if not stitched_asset.exists:
-            raise MissingAssetError(f'Stitched asset does not exist @ {stitched_asset.path}')
         n_steps = self._get_n_blocks(stitched_asset.shape()[2])
         self.prepare_watcher_for_substep(n_steps, self.cell_detection_re, 'Detecting cells')
         try:

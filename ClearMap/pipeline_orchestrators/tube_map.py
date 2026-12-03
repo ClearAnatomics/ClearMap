@@ -117,6 +117,7 @@ import ClearMap.Analysis.Measurements.Voxelization as voxelization
 from ClearMap.Analysis.graphs import graph_processing
 from ClearMap.Analysis.graphs.graph_filters import GraphFilter, combine_filters, combined_filters_name
 from ClearMap.Analysis.graphs.graph_weights import GraphWeight
+from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 from ClearMap.IO.assets_specs import weighted_sub_type
 
 from ClearMap.Utils.events import WorkspaceChannelsUpdated
@@ -526,6 +527,8 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
 
         return wrapper
 
+    # Before setup_channel_operation, which reads its shape
+    @requires_assets([RequiredAsset('stitched', channel_argument='channel')])
     @setup_channel_operation
     def binarize_channel(self, channel):
         self._binarize(channel)  # TODO: update watcher
@@ -976,6 +979,8 @@ class VesselGraphProcessor(TubeMapOrchestrator):
         self.reduce_graph()
         self.register()
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='arteries_channel', skip_without_channel=True),
+                      RequiredAsset('stitched', channel_attribute='veins_channel', skip_without_channel=True)])
     @reload_processing_config
     def skeletonize_and_build_graph(self, graph_cfg=None, binary_processor=None):
         self.skeletonize(binary_processor)  # WARNING: main thread (prange)
