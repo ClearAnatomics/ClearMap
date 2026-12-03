@@ -740,7 +740,7 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
         images = [self.steps[channels[i]].get_asset(steps[i], step_back=True) for i in range(len(steps))]
         images = [img.path for img in images]
         for img in images:
-            if not img.exists:
+            if not img.exists():
                 raise MissingRequirementException(f'File {img} not found')
         titles = [os.path.basename(img) for img in images]
         if not side_by_side:  # overlay
