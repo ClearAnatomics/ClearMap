@@ -6,7 +6,7 @@ from packaging.version import Version
 
 from ClearMap.config.change_detection import (channels_added_or_removed, channel_data_type_changed,
                                               whole_sample_changed, channels_with_changed_property,
-                                              channel_path_changed, IRRELEVANT_DATA_TYPES)
+                                              IRRELEVANT_DATA_TYPES)
 from ClearMap.config.convert_config_versions import convert_versions
 from ClearMap._version import CURRENT_CONFIG_VERSION
 from ClearMap.Utils.versions import as_version
@@ -1604,12 +1604,6 @@ class GuiController(BusSubscriberMixin):
         if sample_tab:
             sample_tab.prompt_prepare_all_channels_raw_data()
 
-    def _reset_preparation_guard(self):
-        """Reset the once-per-session guard so the prompt fires for newly configured channels."""
-        sample_tab = self._find_tab_by_key('sample_info')
-        if sample_tab:
-            sample_tab._preparation_offered = False
-
     # ---------- event handlers ----------
 
     def _on_cfg_changed(self, evt: CfgChanged):
@@ -1625,11 +1619,7 @@ class GuiController(BusSubscriberMixin):
                 self._tabs_initialized = True
 
             self._refresh_tabs_from_model()
-
-            # Channel path changed → may need raw data preparation
-            if channel_path_changed(evt.changed_keys):
-                self._reset_preparation_guard()
-                self._trigger_raw_data_preparation()
+            # No raw data import prompt here: a path is committed on every focus loss
 
     def _on_tab_activated(self, evt: UiTabActivated) -> None:
         ok, msg = self._handle_tab_activation(evt.key)
