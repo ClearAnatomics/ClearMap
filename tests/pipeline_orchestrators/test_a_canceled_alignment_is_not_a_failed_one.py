@@ -4,9 +4,11 @@ canceled, not failed. A failed elastix registration raises ElastixFailedError (#
 raises CanceledProcessing instead, which align() expects, and the channels after it are not aligned.
 """
 import re
+from pathlib import Path
 
 import pytest
 
+import ClearMap.Settings as settings
 from ClearMap.Utils.exceptions import ElastixFailedError
 from ClearMap.Utils.utilities import CancelToken
 from ClearMap.pipeline_orchestrators import registration_orchestrator
@@ -15,6 +17,7 @@ from ClearMap.pipeline_orchestrators.registration_orchestrator import Registrati
 
 CHANNEL = 'auto'
 PARAMS_FILES = ['align_affine.txt', 'align_bspline.txt']
+ALIGNMENT_FILES_FOLDER = Path(settings.resources_path) / 'Alignment'  # The shipped files: their steps are read
 
 
 class FakeAsset:
@@ -36,7 +39,7 @@ class FakeRegistrationProcessor:
         if stopped:
             self.cancel_token.cancel()
         self.config = {'channels': {CHANNEL: {'params_files': PARAMS_FILES, 'landmarks_weights': [0, 0]}}}
-        self.registration_params_files = {CHANNEL: [folder / name for name in PARAMS_FILES]}
+        self.registration_params_files = {CHANNEL: [ALIGNMENT_FILES_FOLDER / name for name in PARAMS_FILES]}
 
     def get_fixed_moving_channels(self, channel):
         return 'fos', channel

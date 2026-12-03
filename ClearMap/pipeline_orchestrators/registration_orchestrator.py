@@ -515,7 +515,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         if not needs_registration(self.config['channels'][channel]):
             return
         channel_cfg = self.config['channels'][channel]
-        run_bspline = any(['bspline' in channel_cfg['params_files']])
+        run_bspline = elastix.uses_b_spline_transform(self.registration_params_files[channel])
         n_steps = 17000 if run_bspline else 2000
         regexp = self.__bspline_registration_re if run_bspline else self.__affine_registration_re
         self.prepare_watcher_for_substep(n_steps, regexp, f'Align {moving_channel} to {fixed_channel}')
