@@ -18,7 +18,7 @@ from ClearMap.IO.FileUtils import link_or_copy
 from ClearMap.IO.source.backends.tif_backend import parse_ome_info
 
 from ClearMap.Utils.exceptions import (AssetNotFoundError, MissingRequirementException, ClearMapRuntimeError,
-                                       MetadataError, NotAnOmeFile, WorkerProcessDiedError)
+                                       MetadataError, NotAnOmeFile)
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.utilities import check_stopped, sanitize_n_processes
 
@@ -100,31 +100,6 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 except BrokenProcessPool as error:
                     self._stop_after_broken_pool(f'conversion of the tiles of channel "{channel}"', error)
                     return
-
-    def _stop_after_broken_pool(self, step, error):
-        """
-        Tell a canceled step from a crashed one, once its process pool broke. The Abort button (stop_process) sets
-        stopped and shuts the pool down: a cancel. Otherwise a worker died (e.g. killed for lack of memory), and the
-        steps after it must not run on its incomplete result (#P0016: the wobbly placement ran on a layout which was
-        not aligned, and failed with "could not broadcast").
-
-        Arguments
-        ---------
-        step : str
-            The step whose pool broke, as the message names it (e.g. 'wobbly alignment').
-        error : BrokenProcessPool
-            The error of the pool.
-
-        Raises
-        ------
-        WorkerProcessDiedError
-            If the step was not canceled.
-        """
-        if not self.stopped:
-            raise WorkerProcessDiedError(f'The {step} stopped: one of its worker processes died, often for lack of '
-                                         f'memory. Lower the number of processes in the performance settings and '
-                                         f'run it again.') from error
-        print(f'{step[0].upper()}{step[1:]} canceled')
 
     def get_stitching_order(self, strict=False):
         """
