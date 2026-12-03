@@ -449,31 +449,14 @@ class SampleInfoTab(ExperimentTab):
         """
         channel = self.params.get_channel_name(event.channel_index)
         aligner = self.exp_controller.get_worker('registration')
-        if aligner.setup_complete:
-            mask, proj = aligner.project_mini_brain(channel)
-            self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
-        else:
-            self.sample_manager.update_workspace()
-            if aligner.setup_complete:
-                mask, proj = aligner.project_mini_brain(channel)
-                self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
-            else:
-                warnings.warn('RegistrationProcessor not setup, cannot plot mini brain. '
-                              'Please call registration_tab.finalise_set_params() first')
+        mask, proj = aligner.project_mini_brain(channel)  # From the config only: no setup needed
+        self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
 
     def display_atlas(self, event: UiRequestPlotAtlas) -> None:
         """Plot the atlas as a grayscale image in the viewer"""
         channel = self.params.get_channel_name(event.channel_index)
         aligner = self.exp_controller.get_worker('registration')
-        if aligner.setup_complete:
-            self.wrap_plot(aligner.plot_atlas, channel)
-        else:
-            self.sample_manager.update_workspace()
-            if aligner.setup_complete:
-                self.wrap_plot(aligner.plot_atlas, channel)
-            else:
-                warnings.warn('RegistrationProcessor not setup, cannot plot atlas. '
-                              'Please call registration_tab.finalise_set_params() first')
+        self.wrap_plot(aligner.plot_atlas, channel)  # It sets the processor up, or the dialog says what to set
 
     def prompt_prepare_all_channels_raw_data(self, force: bool = False) -> None:
         """
