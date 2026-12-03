@@ -371,8 +371,24 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             registration_params_files[channel] = [align_dir / name for name in params_file_names]  # TODO: define as property
         return registration_params_files
 
-    def plot_atlas(self, channel):  # REFACTOR: idealy part of sample_manager
+    def plot_atlas(self, channel):  # REFACTOR: ideally part of sample_manager
+        """
+        Plot the atlas as oriented and cropped for channel. It only needs the channels of the sample
+        and the orientation: the processor is set up here if it was not.
+
+        Raises
+        ------
+        MissingRequirementException
+            If channel is not complete (path and data type), or its orientation is not set.
+        """
         from ClearMap.Visualization import Plot3d as q_plot_3d
+        self.setup_if_needed()
+        if not self.setup_complete or channel not in self.channels:
+            raise MissingRequirementException(f'The atlas cannot be shown for channel {channel} before the channel is '
+                                              f'complete: set its path and data type in the sample tab.')
+        if self.annotators.get(channel) is None:
+            raise MissingRequirementException(f'The atlas cannot be shown for channel {channel} before its orientation '
+                                              f'is set: set it in the sample tab.')
         atlas_path = self.get_path('atlas', channel=channel, asset_sub_type='reference')
         return q_plot_3d.plot(atlas_path, lut=self.machine_config['default_lut'])
 
