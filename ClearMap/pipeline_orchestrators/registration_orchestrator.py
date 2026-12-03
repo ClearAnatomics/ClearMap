@@ -2,7 +2,6 @@ import functools
 import os
 import re
 import warnings
-from concurrent.futures.process import BrokenProcessPool
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
@@ -469,11 +468,6 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
                                      resampled_resolution=self.config['channels'][channel]['resampled_resolution'],
                                      cancel_token=self.cancel_token,
                                      **default_resample_parameter)
-        try:
-            pass
-        except BrokenProcessPool:
-            print('Resampling canceled')
-            return
         assert result.array.max() != 0, f'Resampled {channel} has no data'
         assert resampled_asset.exists, f'Resampled {channel} not saved at {resampled_asset.path}'
 
