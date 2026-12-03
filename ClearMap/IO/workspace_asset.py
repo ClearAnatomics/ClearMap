@@ -871,14 +871,15 @@ class ExpressionAsset(Asset, ExpressionDataset):
         for f in self.file_list:
             os.remove(f)
 
-    @cached_property
+    @property
     def file_list(self):
         """
-        Returns the FileList source object associated with this pattern.
+        The files that match the expression, listed on disk at each call (tiles can be added or deleted at any time).
 
         Returns
         -------
-
+        list(str)
+            The files, sorted naturally.
         """
         return file_list_backend.file_list(self.path)  # We need path to have the folder
     
