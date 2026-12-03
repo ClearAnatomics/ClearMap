@@ -353,7 +353,14 @@ class CellDetector(ChannelPipelineOrchestrator):
 
     def run_cell_detection(self, tuning=False, save_maxima=False, save_shape=False, save_as_binary_mask=False):
         self.workspace.debug = tuning  # TODO: use context manager
+        try:
+            self._detect_cells(tuning=tuning, save_maxima=save_maxima, save_shape=save_shape,
+                               save_as_binary_mask=save_as_binary_mask)
+        finally:
+            self.workspace.debug = False
 
+    def _detect_cells(self, *, tuning, save_maxima, save_shape, save_as_binary_mask):
+        """The cell detection of run_cell_detection, on the image of the status it set (the tuning subset if tuning)"""
         cell_detection_param = copy.deepcopy(cell_detection.default_cell_detection_parameter)
         cell_detection_param['illumination_correction'] = None  # WARNING: illumination or illumination_correction
         cell_detection_param['background_correction']['shape'] = self.config['detection']['background_correction']['diameter']
@@ -406,7 +413,6 @@ class CellDetector(ChannelPipelineOrchestrator):
             self._stop_after_broken_pool(f'cell detection of channel "{self.channel}"', error)
             return
         finally:
-            self.workspace.debug = False
             self.update_watcher_main_progress()
 
     def export_as_csv(self):

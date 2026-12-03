@@ -32,6 +32,7 @@ class FakeAsset:
 class FakeCellDetector:
     """What run_cell_detection uses of a CellDetector"""
     run_cell_detection = CellDetector.run_cell_detection
+    _detect_cells = CellDetector._detect_cells
     stopped = PipelineOrchestrator.stopped
     _stop_after_broken_pool = PipelineOrchestrator._stop_after_broken_pool
     cell_detection_re = 'Processing block'
