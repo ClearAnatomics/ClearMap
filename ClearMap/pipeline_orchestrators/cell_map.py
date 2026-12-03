@@ -224,7 +224,7 @@ class CellDetector(ChannelPipelineOrchestrator):
         self.update_watcher_main_progress()
         return coordinates, counts_asset.path
 
-    @requires_assets([RequiredAsset('density', asset_sub_type='counts')])
+    @requires_assets([RequiredAsset('density', asset_sub_type='counts', channel_attribute='channel')])
     def plot_voxelized_counts(self, arrange=True, parent=None):
         import ClearMap.Visualization.Plot3d as plot_3d
         scale = self.channel_cfg_view('registration')['resampled_resolution']
@@ -548,7 +548,8 @@ class CellDetector(ChannelPipelineOrchestrator):
         else:
             return pd.DataFrame(np.load(df_path))
 
-    @requires_assets([RequiredAsset('cells', asset_sub_type='filtered'), RequiredAsset('stitched')])
+    @requires_assets([RequiredAsset('cells', asset_sub_type='filtered', channel_attribute='channel'),
+                      RequiredAsset('stitched', channel_attribute='channel')])
     def plot_filtered_cells(self, parent=None, smarties=False):
         import ClearMap.Visualization.Qt.Plot3d as qplot_3d
         from ClearMap.Visualization.Qt.widgets import Scatter3D
