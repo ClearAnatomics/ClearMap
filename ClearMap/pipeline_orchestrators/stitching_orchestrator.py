@@ -685,12 +685,13 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         overlaps = self._get_overlaps(channel)
         output_shape = self._compute_stitched_shape_from_overlaps(overlaps, asset.tile_grid_shape, tile_shape)
         layers = [np.zeros(output_shape, dtype=int), np.zeros(output_shape, dtype=int)]
-        if self.sample_manager.has_npy:
+        has_npy = self.sample_manager.has_npy(channel)
+        if has_npy:
             files = asset.variant(extension='.npy').file_list
         else:
             files = asset.file_list
         for tile_path, index in zip(files, tile_grid_indices):
-            tile = self.__read_tile_middle_plane(tile_path, middle_z)
+            tile = self.__read_tile_middle_plane(tile_path, middle_z, use_npy=has_npy)
 
             starts = {ax: index[ax] * tile_shape[ax] - index[ax] * overlaps[ax] for ax in 'XY'}
             ends = {ax: starts[ax] + tile_shape[ax] for ax in starts.keys()}
@@ -704,8 +705,8 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             output_image = output_image.clip(0, 255).astype(np.uint8)
         return output_image
 
-    def __read_tile_middle_plane(self, tile_path, middle_z):
-        if self.sample_manager.has_npy:  # use memmap
+    def __read_tile_middle_plane(self, tile_path, middle_z, *, use_npy):
+        if use_npy:  # use memmap
             tile = clearmap_io.buffer(tile_path)[:, :, middle_z]
         else:
             tile = io_ops.read(tile_path)[:, :, middle_z]
