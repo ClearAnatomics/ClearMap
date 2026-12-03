@@ -909,16 +909,16 @@ class ExpressionAsset(Asset, ExpressionDataset):
         bool
             True if all tiles exist, False otherwise.
         """
-        # noinspection PyTypeChecker
-        if not self.file_list:
+        files = self.file_list  # One listing answers the whole question
+        if not files:
             warnings.warn(f'No tiles found for channel {self.base_name} with expression {self.expression}')
             return False
 
-        expected = self.n_files_expected
+        expected = self._n_files_expected(files)
         if expected is None: # Cannot infer expectation -> dataset cannot be considered complete
             return False
 
-        return self.n_files_present == expected
+        return len(files) == expected
 
     @property
     def n_files_present(self) -> int:
@@ -938,12 +938,18 @@ class ExpressionAsset(Asset, ExpressionDataset):
     @property
     def file_tag_values(self) -> list[dict[str, Any]]:
         """One {tag_name: value} dict per file of file_list (same order): the values of the tags of its name"""
-        return [self.expression.values(f) for f in self.file_list]
+        return self._tag_values(self.file_list)
+
+    def _tag_values(self, files) -> list[dict[str, Any]]:
+        return [self.expression.values(f) for f in files]
 
     @property
     def tag_ranges(self) -> dict[str, range]:
         """The range of the values of each integer tag over the files, as in their names (none without files)"""
-        file_tag_values = self.file_tag_values
+        return self._tag_ranges(self.file_list)
+
+    def _tag_ranges(self, files) -> dict[str, range]:
+        file_tag_values = self._tag_values(files)
         if not file_tag_values:
             return {}
         return {name: range(min(tag_values[name] for tag_values in file_tag_values),
@@ -952,6 +958,9 @@ class ExpressionAsset(Asset, ExpressionDataset):
 
     @property
     def n_files_expected(self) -> Optional[int]:
+        return self._n_files_expected(self.file_list)
+
+    def _n_files_expected(self, files) -> Optional[int]:
         """
                 Theoretical number of files implied by the integer tag ranges
                 of the expression.
@@ -969,12 +978,12 @@ class ExpressionAsset(Asset, ExpressionDataset):
                 itself (tag widths) does not encode finite bounds; without any
                 samples, we cannot infer how many files *ought* to exist.
                 """
-        if not self.file_list:
+        if not files:
             return None
 
-        ranges = self.tag_ranges
+        ranges = self._tag_ranges(files)
         if not ranges:  # We cannot infer any ranges so we assume complete
-            return self.n_files_present
+            return len(files)
         return math.prod(len(tag_range) for tag_range in ranges.values())
 
     @property
@@ -1021,8 +1030,9 @@ class ExpressionAsset(Asset, ExpressionDataset):
         if self.is_tiled:
             raise ValueError(f'Asset {self} is tiled. Cannot determine shape without stitching.')
         else:
-            tile_shape = source_geometry.shape(self.file_list[0])
-            return len(self.file_list), tile_shape[0], tile_shape[1]
+            files = self.file_list
+            tile_shape = source_geometry.shape(files[0])
+            return len(files), tile_shape[0], tile_shape[1]
 
     def convert(self, new_extension, processes=None, verbose=False, **kwargs):
         if self.is_existing_source:
@@ -1045,11 +1055,12 @@ class ExpressionAsset(Asset, ExpressionDataset):
         # find all existing expressions using self.extensions_to_directories
         header = getattr(self, 'header', '{} {}')
         hdr_str = header.format(self.type_spec.resource_type, self.type_spec.name)
-        ranges = self.tag_ranges
+        files = self.file_list
+        ranges = self._tag_ranges(files)
         tag_names = ', '.join(ranges)
         tile_lower = tuple(tag_range.start for tag_range in ranges.values())
         tile_upper = tuple(tag_range[-1] for tag_range in ranges.values())
-        pattern_line = (f'{hdr_str}: {self.expression.string()} {{{self.n_files_present} files,'
+        pattern_line = (f'{hdr_str}: {self.expression.string()} {{{len(files)} files,'
                         f' {tag_names}: {tile_lower} -> {tile_upper}}}')
         if self.extensions_to_directories:
             for ext, directory in self.extensions_to_directories.items():
@@ -1077,28 +1088,30 @@ class StackedAsset(ExpressionAsset):
                                      f'got {int_tags} for {self.expression}')
         return int_tags[0]
 
-    @cached_property
+    @property
     def stack_indices(self) -> np.ndarray:
         """
         Values of the stack axis for each file.
         """
+        return self._stack_indices(self.file_list)
+
+    def _stack_indices(self, files) -> np.ndarray:
         vals = []
         name = self.stack_tag.name
-        for f in self.file_list:
+        for f in files:
             v = self.expression.values(f)
             vals.append(v[name])
         if not vals:
             return np.empty((0,), dtype=int)
         return np.asarray(vals, dtype=int)
 
-    @property
-    def n_files_expected(self) -> Optional[int]:
+    def _n_files_expected(self, files) -> Optional[int]:
         """
         Theoretical number of slices for a contiguous 1D stack.
         """
-        if self.n_files_present == 0:  # FIXME: why
+        if not files:  # FIXME: why
             return None
-        idx = self.stack_indices
+        idx = self._stack_indices(files)
         lo, hi = idx.min(), idx.max()
         return int(hi - lo + 1)
 
@@ -1114,8 +1127,7 @@ class TiledAsset(ExpressionAsset):
                     names.append(t.label(i))
         return names
 
-    @property
-    def n_files_expected(self) -> Optional[int]:
+    def _n_files_expected(self, files) -> Optional[int]:
         """
         The number of tiles.
 
@@ -1124,24 +1136,28 @@ class TiledAsset(ExpressionAsset):
         int
             The number of tiles.
         """
-        if self.n_files_present == 0:
+        if not files:
             return None
-        return math.prod(self.tile_grid_shape.values())
+        return math.prod(len(axis_range) for axis_range in self._tile_grid_ranges(files).values())
 
     @property
     def tile_grid_ranges(self) -> dict[str, range]:
         """The range of the X and Y tag values of the files, as in their names (just 0 along an axis without tag)"""
-        if not self.file_list:
+        return self._tile_grid_ranges(self.file_list)
+
+    def _tile_grid_ranges(self, files) -> dict[str, range]:
+        if not files:
             raise ValueError(f'No tiles found for asset {self} with expression {self.expression}')
-        ranges = self.tag_ranges
+        ranges = self._tag_ranges(files)
         return {axis: ranges.get(axis, range(1)) for axis in 'XY'}
 
     @property
     def tile_grid_indices(self) -> list[dict[str, int]]:
         """One {'X': column, 'Y': row} dict per file of file_list (same order), counted from the start of the ranges"""
-        ranges = self.tile_grid_ranges
+        files = self.file_list
+        ranges = self._tile_grid_ranges(files)
         return [{axis: tag_values.get(axis, 0) - ranges[axis].start for axis in 'XY'}
-                for tag_values in self.file_tag_values]
+                for tag_values in self._tag_values(files)]
 
     @property
     def tile_grid_shape(self) -> dict[str, int]:
