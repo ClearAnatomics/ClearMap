@@ -17,8 +17,8 @@ ADVICE_FOR_MISSING_ASSET_TYPE = {
 
 class RequiredAsset:
     """
-    An asset (file of the workspace) a step needs. Its channel comes from exactly one of channel_argument or
-    channel_attribute.
+    An asset (file of the workspace) a step needs. Its channel comes from exactly one of channel_argument,
+    channel_attribute or global_asset.
 
     Parameters
     ----------
@@ -32,21 +32,25 @@ class RequiredAsset:
         The argument of the step which gives the channel (e.g. ``'channel'``, ``'channel_a'``).
     channel_attribute : str, optional
         The attribute of the orchestrator which gives the channel (e.g. ``'channel'``, ``'arteries_channel'``).
+    global_asset : bool
+        Whether the asset belongs to no channel: a global asset of the workspace (e.g. ``'info'``, the log).
     skip_without_channel : bool
         Whether the step does not need the asset when the argument or attribute gives no channel
         (e.g. no arteries channel).
     """
     def __init__(self, asset_type, *, asset_sub_type=None, extension=None,
-                 channel_argument=None, channel_attribute=None, skip_without_channel=False):
-        if (channel_argument is None) == (channel_attribute is None):
+                 channel_argument=None, channel_attribute=None, global_asset=False, skip_without_channel=False):
+        n_channel_sources = sum([channel_argument is not None, channel_attribute is not None, global_asset])
+        if n_channel_sources != 1:
             raise ClearMapValueError(f'A required {asset_type} asset takes its channel from exactly one of '
-                                     f'channel_argument or channel_attribute, got '
-                                     f'{channel_argument=}, {channel_attribute=}')
+                                     f'channel_argument, channel_attribute or global_asset=True, got '
+                                     f'{channel_argument=}, {channel_attribute=}, {global_asset=}')
         self.asset_type = asset_type
         self.asset_sub_type = asset_sub_type
         self.extension = extension
         self.channel_argument = channel_argument
         self.channel_attribute = channel_attribute
+        self.global_asset = global_asset
         self.skip_without_channel = skip_without_channel
 
 
@@ -94,7 +98,9 @@ def requires_assets(required_assets):
 
 
 def _channel_of_the_call(required, instance, call_arguments):
-    if required.channel_argument is not None:
+    if required.global_asset:
+        return None
+    elif required.channel_argument is not None:
         return call_arguments[required.channel_argument]
     else:
         return getattr(instance, required.channel_attribute)
@@ -110,7 +116,8 @@ def _missing_asset_error(required, asset, channel, required_by):
         missing = f'{asset.path.name}, whose number of files cannot be inferred from the {asset.n_files_present} found'
     else:
         missing = f'{asset.path.name}, of which only {asset.n_files_present} of {asset.n_files_expected} files exist'
-    message = f'{required_by} needs the {required.asset_type}{sub_type} asset of channel "{channel}": {missing}.'
+    of_channel = '' if required.global_asset else f' of channel "{channel}"'
+    message = f'{required_by} needs the {required.asset_type}{sub_type} asset{of_channel}: {missing}.'
     advice = ADVICE_FOR_MISSING_ASSET_TYPE.get(required.asset_type)
     if advice is not None:
         message += f' {advice}'

@@ -1,8 +1,8 @@
 """
 A step decorated with ``requires_assets`` checks, before it starts, that the assets it reads exist (all the files of a
-tiled asset), for the channel each required asset names explicitly: an argument of the step, positional or keyword, or
-an attribute of the orchestrator. A missing asset stops it with an error naming the asset, the channel, the step and
-what makes the asset.
+tiled asset), for the channel each required asset names explicitly: an argument of the step, positional or keyword, an
+attribute of the orchestrator, or none (a global asset, e.g. the log). A missing asset stops it with an error naming the
+asset, the channel, the step and what makes the asset.
 """
 import numpy as np
 import pytest
@@ -41,6 +41,10 @@ class Orchestrator:
 
     @requires_assets([RequiredAsset('raw', channel_attribute='channel')])
     def step_of_the_tiles(self):
+        return STEP_RAN
+
+    @requires_assets([RequiredAsset('info', global_asset=True)])
+    def step_reading_the_log(self):
         return STEP_RAN
 
 
@@ -135,10 +139,21 @@ def test_all_the_tiles_are_checked(experiment, channel_editor, sample_manager, t
         orchestrator.step_of_the_tiles()
 
 
-@pytest.mark.parametrize('channel_sources', [{}, {'channel_argument': 'channel', 'channel_attribute': 'channel'}],
-                         ids=['none', 'both'])
+def test_a_global_asset_is_checked_without_a_channel(sample_manager, orchestrator):
+    with pytest.raises(AssetNotFoundError, match='Orchestrator.step_reading_the_log needs the info asset: info.log, '
+                                                 'which does not exist'):
+        orchestrator.step_reading_the_log()
+
+    sample_manager.workspace.get('info', channel=None).path.write_text('a log line')
+
+    assert orchestrator.step_reading_the_log() == STEP_RAN
+
+
+@pytest.mark.parametrize('channel_sources', [{}, {'channel_argument': 'channel', 'channel_attribute': 'channel'},
+                                             {'channel_attribute': 'channel', 'global_asset': True}],
+                         ids=['none', 'argument and attribute', 'attribute and global'])
 def test_a_required_asset_names_exactly_one_source_of_its_channel(channel_sources):
-    with pytest.raises(ClearMapValueError, match='exactly one of channel_argument or channel_attribute'):
+    with pytest.raises(ClearMapValueError, match='exactly one of channel_argument, channel_attribute or global_asset'):
         RequiredAsset('stitched', **channel_sources)
 
 
