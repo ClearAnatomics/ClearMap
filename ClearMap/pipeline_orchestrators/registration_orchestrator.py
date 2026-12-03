@@ -21,8 +21,9 @@ from ClearMap.IO.assets_specs import TypeSpec
 
 from ClearMap.Utils.events import (ChannelRenamed, UiAtlasIdChanged,
                                    UiAtlasStructureTreeIdChanged,  RegistrationStatusChanged, WorkspaceChannelsUpdated)
-from ClearMap.Utils.exceptions import (ClearMapAssetError, ParamsOrientationError, MissingRequirementException,
-                                       NotAnOmeFile, MetadataError, ClearMapRuntimeError, ClearMapConfigError,
+from ClearMap.Utils.exceptions import (AtlasAlignedWithoutBSplineWarning, ClearMapAssetError, ParamsOrientationError,
+                                       MissingRequirementException, NotAnOmeFile, MetadataError, ClearMapRuntimeError,
+                                       ClearMapConfigError,
                                        ReversedRegistrationWarning, AssetNotFoundError, ClearMapNotImplementedError,
                                        ElastixFailedError)
 from ClearMap.Utils.utilities import runs_on_ui, check_stopped, sanitize_n_processes
@@ -488,6 +489,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         check_reference_selected_as_aligned_with_the_atlas(self.config, self.sample_manager.reference_channel_setting)
         warn_if_the_reference_is_not_the_autofluorescence_channel(self.sample_manager.reference_channel_setting,
                                                                   self.sample_manager.data_types_by_channel)
+        self.warn_if_the_atlas_is_aligned_without_a_b_spline_step()
         try:
             for channel in self.channels_to_register:
                 self.align_channel(channel)
@@ -495,6 +497,18 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         except CanceledProcessing:
             print('Alignment canceled')
         self.publish(RegistrationStatusChanged())
+
+    def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
+        """Warn for each channel to register with the atlas whose parameter files have no B-spline step (#P0027)"""
+        for channel in self.channels_to_register:
+            if self.config['channels'][channel]['align_with'] == ATLAS:
+                parameter_files = self.registration_params_files[channel]
+                if not elastix.uses_b_spline_transform(parameter_files):
+                    warnings.warn(AtlasAlignedWithoutBSplineWarning(
+                        f'The channel {channel!r} is aligned with the atlas without a B-spline step (parameter files: '
+                        f'{", ".join(path.name for path in parameter_files)}): an affine transform only, too coarse '
+                        f'for the annotation of the brain regions. If this is not intended, add align_bspline.txt '
+                        f'after align_affine.txt in the advanced registration settings.'))
 
     def align_channel(self, channel):
         fixed_channel, moving_channel = self.get_fixed_moving_channels(channel)

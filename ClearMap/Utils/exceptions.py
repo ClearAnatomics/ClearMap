@@ -40,7 +40,8 @@ ClearMapException
 ClearMapWarning  (also RuntimeWarning; issued with ``warnings.warn``, not raised)
 ├── SubscriberFailedWarning
 ├── ReversedRegistrationWarning
-└── ReferenceNotAutofluorescenceWarning
+├── ReferenceNotAutofluorescenceWarning
+└── AtlasAlignedWithoutBSplineWarning
 
 CanceledProcessing  (a BrokenProcessPool, not a ClearMapException)
 """
@@ -235,6 +236,16 @@ class ReferenceNotAutofluorescenceWarning(ClearMapWarning):
     user_title = 'Reference Channel Is Not the Autofluorescence Channel'
     user_hint = ('Choose the autofluorescence channel as the reference channel in the registration settings, '
                  'unless intended.')
+
+
+class AtlasAlignedWithoutBSplineWarning(ClearMapWarning):
+    """
+    The channel aligned with the atlas has no B-spline (non-rigid) step: the atlas is aligned with an affine transform
+    only, too coarse to annotate the brain regions. Samples set up before 3.1.5 got these files by default (#P0027).
+    """
+    user_title = 'Atlas Aligned Without B-Spline Step'
+    user_hint = ('Add align_bspline.txt after align_affine.txt to the parameter files of the channel, in the advanced '
+                 'registration settings, unless intended.')
 
 
 # ---------------------------------------------------------------------------

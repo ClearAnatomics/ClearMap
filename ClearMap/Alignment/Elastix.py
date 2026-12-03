@@ -124,6 +124,10 @@ ELASTIX_TRANSFORM_PARAMETERS_FILE_NAME_TEMPLATE = 'TransformParameters.{step}.tx
 ELASTIX_RESULT_IMAGE_FILE_NAME_TEMPLATE = 'result.{step}.mhd'
 """The registered image that elastix writes for each step; the last one is the ``aligned`` asset of the workspace."""
 
+B_SPLINE_TRANSFORM_LINE = re.compile(r'^\s*\(Transform\s+"\w*BSplineTransform"\)', re.MULTILINE)
+"""The line of an elastix parameter file whose step is a B-spline (non-rigid) transform, e.g. ``(Transform
+"BSplineTransform")`` or ``(Transform "RecursiveBSplineTransform")``."""
+
 ELASTIX_EXECUTABLE_FOLDERS = ('bin', '')
 """The folders of an elastix installation that hold the executables, relative to its root: ``bin`` in the Linux
 and macOS releases, the root itself in the Windows release."""
@@ -807,6 +811,10 @@ def _run_elastix(cmd, cancel_token):
         raise ClearMapRuntimeError(f'Align: failed executing: {" ".join(cmd)}', command=' '.join(cmd)) from err
     return elastix_process.returncode
 
+
+def uses_b_spline_transform(parameter_files):
+    """Whether one of the elastix parameter files has a B-spline (non-rigid) step, read from its Transform line."""
+    return any(B_SPLINE_TRANSFORM_LINE.search(Path(parameter_file).read_text()) for parameter_file in parameter_files)
 
 def check_spaces(*paths):
     for p in paths:

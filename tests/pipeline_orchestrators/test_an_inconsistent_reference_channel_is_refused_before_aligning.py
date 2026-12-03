@@ -38,6 +38,9 @@ class FakeRegistrationProcessor:
     def update_watcher_main_progress(self):
         pass
 
+    def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
+        pass
+
     def publish(self, event):
         pass
 
