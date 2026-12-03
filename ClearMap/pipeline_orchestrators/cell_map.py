@@ -402,8 +402,8 @@ class CellDetector(ChannelPipelineOrchestrator):
                                                                    #  (including array processing and devolve points for vox)
             if save_shape and save_as_binary_mask and shape_asset.dtype() != 'bool':
                 shape_asset.write(np.array(shape_asset.read().astype('bool')))
-        except BrokenProcessPool as err:
-            print(f'Cell detection canceled, see: {err}')
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool(f'cell detection of channel "{self.channel}"', error)
             return
         finally:
             self.workspace.debug = False
