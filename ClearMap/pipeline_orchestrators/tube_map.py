@@ -497,7 +497,7 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
 
     def __get_n_blocks(self, channel):
         # TODO: use actual processing params to get real n blocks
-        dim_size = self.get('stitched', channel=channel).shape()[2]
+        dim_size = self.sample_manager.stitched_shape(channel)[2]  # Smoothing and filling do not need the image itself
         blk_size = vasculature.default_binarization_processing_parameter['size_max']
         overlap = vasculature.default_binarization_processing_parameter['overlap']
         n_blocks = int(np.ceil((dim_size - blk_size) / (blk_size - overlap) + 1))
