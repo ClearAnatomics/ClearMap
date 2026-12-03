@@ -1201,8 +1201,7 @@ class BatchTab(GroupTab):
         else:
             results_folder = Path(results_folder)
 
-        self.main_window.logger.set_file(results_folder / 'info.log')  # WARNING: set logs to global results folder
-        self.main_window.error_logger.set_file(results_folder / 'errors.html')
+        self.main_window.setup_loggers(results_folder)  # WARNING: set logs to global results folder
         self.main_window.progress_watcher.log_path = self.main_window.logger.file.name
 
         self.set_params()

@@ -181,6 +181,7 @@ from ClearMap.gui.gui_utils_images import get_current_res
 from ClearMap.gui.tab_registry import TabRegistry
 from ClearMap.gui.event_delivery import GuiThreadDelivery
 from ClearMap.gui.widget_monkeypatch_callbacks import recursive_patch_widgets
+from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.pipeline_orchestrators.sample_info_management import SampleManager
 from ClearMap.pipeline_orchestrators.experiment_controller import ExperimentController, AnalysisGroupController, \
     AppMode
@@ -1005,9 +1006,10 @@ class ClearMapApp(ClearMapAppBase):
         # self.reset_loggers()
 
     def setup_loggers(self, src_folder):
-        self.logger.set_file(src_folder / 'info.log')
-        self.error_logger.set_file(src_folder / 'errors.html')
-        self.progress_logger.set_file(src_folder / 'progress.log')
+        folder_workspace = Workspace2(src_folder)  # The logs start before any sample config, so before its workspace
+        self.logger.set_file(folder_workspace.get('info', channel=None).path)
+        self.error_logger.set_file(folder_workspace.get('error', channel=None).path)
+        self.progress_logger.set_file(folder_workspace.get('progress', channel=None).path)
 
     def reset_loggers(self):
         self.logger = Printer(redirects='stdout')
