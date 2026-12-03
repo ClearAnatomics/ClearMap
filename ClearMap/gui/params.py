@@ -859,10 +859,8 @@ class GeneralChannelStitchingParams(ChannelUiParameter):
         return self.view['run']
 
     @run.setter
-    @param_setter
+    @param_handler  # Writes the config (no widget: the list of channels to run belongs to the tab)
     def run(self, value):
-        if self._painting:
-            return
         self._update_value(['run'], value)
 
     @property
