@@ -94,7 +94,7 @@ def degree1_verification(sample_manager, model_weights_path=None, threshold=0.8,
     stitched_asset = sample_manager.get('stitched', channel=stitched_img_channel)
     graph_asset = sample_manager.get('graph', channel=graph_channel, asset_sub_type=graph_step)
 
-    if not stitched_asset.exists or not graph_asset.exists:
+    if not stitched_asset.exists() or not graph_asset.exists():
         print(f"[WARNING] Required files missing: {stitched_asset.path} or {graph_asset.path}")
         return
 

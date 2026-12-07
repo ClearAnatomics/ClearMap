@@ -2,7 +2,6 @@ import functools
 import os
 import re
 import warnings
-from concurrent.futures.process import BrokenProcessPool
 from copy import deepcopy
 from enum import Enum
 from pathlib import Path
@@ -21,18 +20,22 @@ from ClearMap.IO.assets_specs import TypeSpec
 
 from ClearMap.Utils.events import (ChannelRenamed, UiAtlasIdChanged,
                                    UiAtlasStructureTreeIdChanged,  RegistrationStatusChanged, WorkspaceChannelsUpdated)
-from ClearMap.Utils.exceptions import (ClearMapAssetError, ParamsOrientationError, MissingRequirementException,
-                                       NotAnOmeFile, MetadataError, ClearMapRuntimeError, ClearMapConfigError,
-                                       ReversedRegistrationWarning, AssetNotFoundError, ClearMapNotImplementedError)
+from ClearMap.Utils.exceptions import (AtlasAlignedWithoutBSplineWarning, ClearMapAssetError, ParamsOrientationError,
+                                       MissingRequirementException, NotAnOmeFile, MetadataError, ClearMapRuntimeError,
+                                       ClearMapConfigError,
+                                       ReversedRegistrationWarning, AssetNotFoundError, ClearMapNotImplementedError,
+                                       ElastixFailedError)
 from ClearMap.Utils.utilities import runs_on_ui, check_stopped, sanitize_n_processes
 from ClearMap.config.orientation import DEFAULT_ORIENTATION, validate_orientation
 
 from ClearMap.config.atlas import ATLAS_NAMES_MAP, get_atlas_cache_dir
 from ClearMap.config.config_coordinator import ConfigCoordinator
-from ClearMap.config.registration_channels import (ATLAS, check_partners_chosen, checked_reference_channel,
+from ClearMap.config.registration_channels import (ATLAS, check_partners_chosen, check_reference_selected_as_aligned_with_the_atlas,
+                                                   checked_reference_channel,
                                                    fixed_moving_channels, is_intrinsically_aligned,
                                                    is_selected_for_registration, may_be_registered, needs_registration,
-                                                   registration_sequence, reversed_registrations)
+                                                   registration_sequence, reversed_registrations,
+                                                   warn_if_the_reference_is_not_the_autofluorescence_channel)
 
 from ClearMap.pipeline_orchestrators.generic_orchestrators import IndependentChannelsPipelineOrchestrator, CanceledProcessing
 from ClearMap.pipeline_orchestrators.sample_info_management import SampleManager
@@ -340,7 +343,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         if fixed_channel is None or moving_channel is None:  # Nothing is registered (e.g. intrinsically aligned)
             return False
         asset = self.get('aligned', channel=channel)
-        return asset.specify({'moving_channel': moving_channel, 'fixed_channel': fixed_channel}).exists
+        return asset.specify({'moving_channel': moving_channel, 'fixed_channel': fixed_channel}).exists()
 
     def registration_status(self):
         reg_cfg = self.registration_config
@@ -367,8 +370,24 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             registration_params_files[channel] = [align_dir / name for name in params_file_names]  # TODO: define as property
         return registration_params_files
 
-    def plot_atlas(self, channel):  # REFACTOR: idealy part of sample_manager
+    def plot_atlas(self, channel):  # REFACTOR: ideally part of sample_manager
+        """
+        Plot the atlas as oriented and cropped for channel. It only needs the channels of the sample
+        and the orientation: the processor is set up here if it was not.
+
+        Raises
+        ------
+        MissingRequirementException
+            If channel is not complete (path and data type), or its orientation is not set.
+        """
         from ClearMap.Visualization import Plot3d as q_plot_3d
+        self.setup_if_needed()
+        if not self.setup_complete or channel not in self.channels:
+            raise MissingRequirementException(f'The atlas cannot be shown for channel {channel} before the channel is '
+                                              f'complete: set its path and data type in the sample tab.')
+        if self.annotators.get(channel) is None:
+            raise MissingRequirementException(f'The atlas cannot be shown for channel {channel} before its orientation '
+                                              f'is set: set it in the sample tab.')
         atlas_path = self.get_path('atlas', channel=channel, asset_sub_type='reference')
         return q_plot_3d.plot(atlas_path, lut=self.machine_config['default_lut'])
 
@@ -380,7 +399,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         for channel in channels:
             for landmark_type in ('fixed', 'moving'):
                 asset = self.get_elx_asset(f'{landmark_type}_landmarks', channel=channel)
-                if asset.exists:
+                if asset.exists():
                     asset.delete()
 
     def get_fixed_moving_channels(self, channel):
@@ -413,18 +432,18 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
     def resample_channel(self, channel, increment_main=False):  # set increment_main to True for channels > 0
         resampled_asset = self.get('resampled', channel=channel)
-        if not runs_on_ui() and resampled_asset.exists:
+        if not runs_on_ui() and resampled_asset.exists():
             resampled_asset.delete()
-        if resampled_asset.exists:
+        if resampled_asset.exists():
             raise FileExistsError(f'Resampled asset ({resampled_asset}) already exists')
         default_resample_parameter = {
             'processes': sanitize_n_processes(self.config['performance']['resampling']['n_processes']),
             'verbose': self.config['verbose']
         }  # WARNING: duplicate (use method ??)
         source_asset = self.get('stitched', channel=channel, default=None)
-        if source_asset is None or not source_asset.exists:
+        if source_asset is None or not source_asset.exists():
             source_asset = self.get('raw', channel)
-        if not source_asset.exists:
+        if not source_asset.exists():
             raise FileNotFoundError(f'Cannot resample {channel}, source {source_asset} missing')
 
         if source_asset.is_tiled:
@@ -447,15 +466,10 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         result = resampling.resample(str(source_asset.path), resampled=str(resampled_asset.path),
                                      original_resolution=src_res,
                                      resampled_resolution=self.config['channels'][channel]['resampled_resolution'],
-                                     workspace=self.workspace,
+                                     cancel_token=self.cancel_token,
                                      **default_resample_parameter)
-        try:
-            pass
-        except BrokenProcessPool:
-            print('Resampling canceled')
-            return
         assert result.array.max() != 0, f'Resampled {channel} has no data'
-        assert resampled_asset.exists, f'Resampled {channel} not saved at {resampled_asset.path}'
+        assert resampled_asset.exists(), f'Resampled {channel} not saved at {resampled_asset.path}'
 
     @property
     def n_registration_steps(self):
@@ -481,6 +495,11 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
     @check_stopped
     def align(self, _force=False):
         check_partners_chosen(self.config, self.channels_to_register)  # Before any is aligned, not halfway
+        # Before any is aligned, rather than once registered: the steps that use the atlas refuse it (#P0017)
+        check_reference_selected_as_aligned_with_the_atlas(self.config, self.sample_manager.reference_channel_setting)
+        warn_if_the_reference_is_not_the_autofluorescence_channel(self.sample_manager.reference_channel_setting,
+                                                                  self.sample_manager.data_types_by_channel)
+        self.warn_if_the_atlas_is_aligned_without_a_b_spline_step()
         try:
             for channel in self.channels_to_register:
                 self.align_channel(channel)
@@ -489,12 +508,24 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             print('Alignment canceled')
         self.publish(RegistrationStatusChanged())
 
+    def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
+        """Warn for each channel to register with the atlas whose parameter files have no B-spline step (#P0027)"""
+        for channel in self.channels_to_register:
+            if self.config['channels'][channel]['align_with'] == ATLAS:
+                parameter_files = self.registration_params_files[channel]
+                if not elastix.uses_b_spline_transform(parameter_files):
+                    warnings.warn(AtlasAlignedWithoutBSplineWarning(
+                        f'The channel {channel!r} is aligned with the atlas without a B-spline step (parameter files: '
+                        f'{", ".join(path.name for path in parameter_files)}): an affine transform only, too coarse '
+                        f'for the annotation of the brain regions. If this is not intended, add align_bspline.txt '
+                        f'after align_affine.txt in the advanced registration settings.'))
+
     def align_channel(self, channel):
         fixed_channel, moving_channel = self.get_fixed_moving_channels(channel)
         if not needs_registration(self.config['channels'][channel]):
             return
         channel_cfg = self.config['channels'][channel]
-        run_bspline = any(['bspline' in channel_cfg['params_files']])
+        run_bspline = elastix.uses_b_spline_transform(self.registration_params_files[channel])
         n_steps = 17000 if run_bspline else 2000
         regexp = self.__bspline_registration_re if run_bspline else self.__affine_registration_re
         self.prepare_watcher_for_substep(n_steps, regexp, f'Align {moving_channel} to {fixed_channel}')
@@ -505,7 +536,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             'parameter_files': self.registration_params_files[channel],
 
             "result_directory": self.get_elx_asset('aligned', channel=channel).path.parent,
-            'workspace': self.workspace,  # FIXME: use semaphore instead
+            'cancel_token': self.cancel_token,
             'check_alignment_success': True
         }
 
@@ -527,7 +558,12 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         else:
             landmarks_files = {'moving_landmarks_path': '', 'fixed_landmarks_path': ''}  # Disable landmarks w/ empty str
         landmarks_weights = [elastix_landmarks_weight(percent) for percent in channel_cfg['landmarks_weights']]
-        elastix.align_from_dict(align_parameters, landmarks_files, landmarks_weights=landmarks_weights)
+        try:
+            elastix.align_from_dict(align_parameters, landmarks_files, landmarks_weights=landmarks_weights)
+        except ElastixFailedError:
+            if self.stopped:  # stop_process terminated elastix: a cancel, not a failed registration
+                raise CanceledProcessing from None
+            raise
 
     def annotator_of(self, channel: str) -> Annotation:
         """
@@ -548,7 +584,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
     def get_atlas_files(self):
         if not self.get('atlas', asset_sub_type='annotation',
-                        channel=self.sample_manager.alignment_reference_channel).exists:
+                        channel=self.sample_manager.alignment_reference_channel).exists():
             self.setup_atlases()
         atlas_files = {}
         for channel in self.channels:
@@ -723,7 +759,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
                 # Add to workspace
                 asset = self.get('atlas', channel=channel, default=None)
-                if asset is None or not asset.exists:
+                if asset is None or not asset.exists():
                     channel_spec = self.get('raw', channel=channel).channel_spec
                     atlas_asset = self.create_atlas_asset(self.annotators[channel], channel_spec)
                     self.workspace.add_asset(atlas_asset)

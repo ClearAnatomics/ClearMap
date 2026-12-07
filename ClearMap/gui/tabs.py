@@ -446,31 +446,14 @@ class SampleInfoTab(ExperimentTab):
         """
         channel = self.params.get_channel_name(event.channel_index)
         aligner = self.exp_controller.get_worker('registration')
-        if aligner.setup_complete:
-            mask, proj = aligner.project_mini_brain(channel)
-            self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
-        else:
-            self.sample_manager.update_workspace()
-            if aligner.setup_complete:
-                mask, proj = aligner.project_mini_brain(channel)
-                self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
-            else:
-                warnings.warn('RegistrationProcessor not setup, cannot plot mini brain. '
-                              'Please call registration_tab.finalise_set_params() first')
+        mask, proj = aligner.project_mini_brain(channel)  # From the config only: no setup needed
+        self.get_channel_ui(channel).miniBrainLabel.setPixmap(np_to_qpixmap(proj, mask))
 
     def display_atlas(self, event: UiRequestPlotAtlas) -> None:
         """Plot the atlas as a grayscale image in the viewer"""
         channel = self.params.get_channel_name(event.channel_index)
         aligner = self.exp_controller.get_worker('registration')
-        if aligner.setup_complete:
-            self.wrap_plot(aligner.plot_atlas, channel)
-        else:
-            self.sample_manager.update_workspace()
-            if aligner.setup_complete:
-                self.wrap_plot(aligner.plot_atlas, channel)
-            else:
-                warnings.warn('RegistrationProcessor not setup, cannot plot atlas. '
-                              'Please call registration_tab.finalise_set_params() first')
+        self.wrap_plot(aligner.plot_atlas, channel)  # It sets the processor up, or the dialog says what to set
 
     def prompt_prepare_all_channels_raw_data(self, force: bool = False) -> None:
         """
@@ -659,13 +642,6 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
             self._bind_btn(btn_name, func, channel, page_widget, **kwargs)
         self.ui.runChannelsCheckableListWidget.set_item_checked(channel, self.params[channel].shared.run)
 
-    def convert_tiles(self) -> None:
-        if not self.sample_manager.has_tiles():
-            return
-        self.wrap_step('Converting tiles', self.worker.convert_tiles,
-                       step_kw_args={'_force': True}, n_steps=0,
-                       abort_func=self.worker.stop_process, save_cfg=False, nested=False)
-
     def set_run_channel(self, _, state: bool, channel: str) -> None:
         """
         Set the channels to run the stitching on
@@ -693,8 +669,9 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
             choice = option_dialog('Convert tiles', 'This operation is much slower with tiff files. '
                                                     'Convert to npy for efficiency ?',
                                    options=choices)
-            if choice == choices.index('Yes'):
-                self.convert_tiles()
+            if choice == choices.index('Yes'):  # The tiles of this channel only, as asked
+                self.wrap_step('Converting tiles', self.worker.prepare_channel_raw_data, step_args=[channel],
+                               n_steps=0, abort_func=self.worker.stop_process, save_cfg=False, nested=False)
             elif choice == choices.index('Cancel'):
                 return 'cancel'
         return None
@@ -747,7 +724,9 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
         stitcher = self.worker
         channels = stitcher.channels_to_stitch()
         if any(stitcher.should_convert_tiles(channel) for channel in channels):
-            self.convert_tiles()  # Before the progress dialog of the stitching: it has its own
+            # Before the progress dialog of the stitching, in one of its own. Only what the run requires
+            self.wrap_step('Converting tiles', stitcher.convert_tiles_required_to_stitch, step_args=[channels],
+                           n_steps=0, abort_func=stitcher.stop_process, save_cfg=False, nested=False)
             if stitcher.stopped:
                 return
         try:
@@ -764,7 +743,7 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
         self.ui.plotChannelsCheckableListWidget.clear()
         for chan in self.sample_manager.stitchable_channels:
             # if not self.params[chan].skip:
-            if self.sample_manager.get('stitched', channel=chan).exists:
+            if self.sample_manager.get('stitched', channel=chan).exists():
                 self.ui.plotChannelsCheckableListWidget.add_item(chan)
                 # self.ui.plotChannelsCheckableListWidget.set_item_checked(chan, self.params[chan].plot)
 
@@ -985,7 +964,7 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
         for i, channel in enumerate(self.params.keys()):
             if self.params[channel].resample:
                 asset = self.worker.get('stitched', channel=channel)
-                if not asset.exists:
+                if not asset.exists():
                     asset = self.worker.get('raw', channel=channel)
                     if asset.is_tiled and not asset.is_complete:
                         self.main_window.progress_watcher.finish()
@@ -1178,7 +1157,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
 
     def voxelize(self, channel: str) -> None:
         """Creates the cell density plot"""
-        if self.sample_manager.get('cells', channel=channel, asset_sub_type='filtered').exists:
+        if self.sample_manager.get('cells', channel=channel, asset_sub_type='filtered').exists():
             worker = self.get_worker(channel)
             self.wrap_step('Voxelization', worker.voxelize,
                            step_kw_args={'weights_column': self.params[channel].voxelization_weights},
@@ -1260,7 +1239,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
                        abort_func=detector.stop_process)
         if detector.stopped:
             return
-        if not self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists:
+        if not self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists():
             print('Cell detection aborted or failed. Exiting')
             return
         self.update_cell_number(channel)
@@ -1307,7 +1286,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
                        busy_title='Preparing cell markers')
 
     def __filter_cells(self, channel: str, is_last_step: bool = True) -> None:
-        if self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists:
+        if self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists():
             detector = self.get_worker(channel)
             self.wrap_step('Filtering cells', detector.filter_cells, n_steps=2 + (1 - is_last_step),
                            abort_func=detector.stop_process, close_when_done=False)
@@ -1511,7 +1490,7 @@ class TractMapTab(PostProcessingTab['TractMapProcessor']):
 
     def voxelize(self, channel: str) -> None:
         worker = self.get_worker(channel)
-        if worker.get('binary', asset_sub_type='coordinates_transformed').exists:
+        if worker.get('binary', asset_sub_type='coordinates_transformed').exists():
             self.wrap_step('Voxelization', worker.voxelize, abort_func=worker.stop_process, nested=False)
         else:
             self.main_window.popup('Could not run voxelization, missing transformed coordinates.',

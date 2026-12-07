@@ -7,7 +7,7 @@ from ClearMap.IO.io_ops import open_ro, write
 from ClearMap.IO.dispatch import source_to_module
 from ClearMap.ParallelProcessing import ParallelTraceback as ptb
 from ClearMap.Utils import Timer as tmr
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, sanitize_n_processes
+from ClearMap.Utils.utilities import handle_deprecated_args, run_in_processes, sanitize_n_processes
 
 
 def convert(source_, sink, processes=None, verbose=False, **kwargs):
@@ -37,7 +37,8 @@ def convert(source_, sink, processes=None, verbose=False, **kwargs):
         return write(sink, source_)
 
 
-def convert_files(filenames, extension=None, path=None, processes=None, verbose=False, workspace=None, verify=False):
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
+def convert_files(filenames, extension=None, path=None, processes=None, verbose=False, cancel_token=None, verify=False):
     """
     Transforms list of files to their sink format in parallel.
 
@@ -83,13 +84,7 @@ def convert_files(filenames, extension=None, path=None, processes=None, verbose=
     if processes == 0:
         [_convert(source_, sink, i) for i, source_, sink in zip(range(n_files), filenames, sinks)]
     else:
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_convert, filenames, sinks, range(n_files))
-            if workspace is not None:
-                workspace.executor = executor
-            _ = list(results)  # to catch exceptions
-        if workspace is not None:
-            workspace.executor = None
+        run_in_processes(_convert, filenames, sinks, range(n_files), processes=processes, cancel_token=cancel_token)
 
     if verbose:
         timer.print_elapsed_time(f'Converting {n_files} files to {extension}')

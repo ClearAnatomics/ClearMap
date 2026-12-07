@@ -46,7 +46,7 @@ from ClearMap.ImageProcessing.Experts.utils import initialize_sinks, run_step, p
 from ClearMap.ImageProcessing.LocalStatistics import local_percentile
 
 from ClearMap.Utils.exceptions import ClearMapValueError
-from ClearMap.Utils.utilities import sanitize_n_processes, available_cpu_count
+from ClearMap.Utils.utilities import sanitize_n_processes, available_cpu_count, handle_deprecated_args
 
 ###############################################################################
 # ## Default parameter
@@ -108,8 +108,9 @@ See :func:`ClearMap.ParallelProcessing.BlockProcessing.process` for details."""
 # ## Cell detection
 ###############################################################################
 
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detection_parameter,
-                 processing_parameter=default_cell_detection_processing_parameter, workspace=None):
+                 processing_parameter=default_cell_detection_processing_parameter, cancel_token=None):
     """Cell detection pipeline.
 
     Arguments
@@ -124,8 +125,8 @@ def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detect
         Parameter for the parallel processing.
         See :func:`ClearMap.ParallelProcessing.BlockProcessing.process` for
         description of all the parameter.
-    workspace: Workspace
-        The optional workspace object to have a handle to cancel the multiprocess
+    cancel_token : CancelToken or None
+        The cancel token of the processor: a cancel (the Abort button) stops the detection.
 
     Returns
     -------
@@ -313,7 +314,7 @@ def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detect
 
     try:
         results = bp.process(detect_cells_block, source, sink=None, function_type='block', return_result=True,
-                             return_blocks=False, parameter=cell_detection_parameter, workspace=workspace,
+                             return_blocks=False, parameter=cell_detection_parameter, cancel_token=cancel_token,
                              result_directory=result_directory, **{**processing_parameter, **{'n_threads': n_threads}})
 
         # merge results

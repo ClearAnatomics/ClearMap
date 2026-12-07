@@ -5,6 +5,7 @@ from typing import List, Optional
 import numpy as np
 import pandas as pd
 
+from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 from ClearMap.IO.workspace2 import Workspace2
 
 from ClearMap.Utils.exceptions import ClearMapValueError, ClearMapConfigError, ClearMapRuntimeError
@@ -143,6 +144,8 @@ class ColocalizationProcessor(PerCompoundConfigMixin, CompoundChannelPipelineOrc
             self.filtered_table.to_feather(self.get_path('colocalization', channel=(channel_a, channel_b),
                                                          asset_sub_type='filtered_report'))
 
+    @requires_assets([RequiredAsset('stitched', channel_argument='channel_a'),
+                      RequiredAsset('stitched', channel_argument='channel_b')])
     def plot_nearest_neighbors(self, channel_a, channel_b, parent=None):  # TODO: improve with line between particles
         from matplotlib.colors import to_hex
         from ClearMap.Visualization.Qt import Plot3d as q_plot_3d

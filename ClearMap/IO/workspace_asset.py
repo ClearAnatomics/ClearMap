@@ -119,6 +119,9 @@ from ClearMap.config.compound_keys import channel_file_name_token
 from ClearMap.IO.source.backends import file_list_backend, registry
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.exceptions import ClearMapAssetError, AssetNotFoundError
+from ClearMap.Utils.utilities import property_turned_method
+
+EXISTS_IS_A_METHOD_SINCE_VERSION = '3.1.5'  # Asset.exists was a property before (see property_turned_method)
 
 
 def expression_is_tiled(expression: Expression | str | None) -> bool:
@@ -260,7 +263,7 @@ class Asset:
     def __repr__(self):
         header = getattr(self, 'header', '{} {}')
         hdr_str = header.format(self.type_spec.resource_type, self.type_spec.name)
-        if self.exists:
+        if self.exists():
             if self.is_folder:
                 return f'{hdr_str}: directory\n'
             elif self.is_expression:
@@ -356,7 +359,7 @@ class Asset:
         return self._name_parts_for(self.channel_spec.name if self.channel_spec else None)
 
     def _name_parts_for(self, channel: ChannelId | None, with_status: bool = True):
-        if self.type_spec.is_expression():
+        if self.type_spec.is_expression() or self.type_spec.fixed_file_name:
             return [self.type_spec.basename]
         parts = (self.status if with_status else None, self.sample_id, channel,
                  self.type_spec.name)  # WARNING: if only basename, no asset_sub_type
@@ -495,7 +498,7 @@ class Asset:
             return self.base_name + self.best_extension
 
     @property
-    def path(self):
+    def path(self) -> Path:
         """
         Returns the path of the asset with the best extension (whether it exists or not).
 
@@ -544,14 +547,14 @@ class Asset:
             If nothing is found, raise a FileNotFound error.
         """
         path = None
-        if not self.exists and not self.is_expression:
+        if not self.exists() and not self.is_expression:
             if self.compressed_path.exists():
                 self.decompress()
             else:
                 sample_id = self.sample_id
                 try:
                     self.sample_id = ''
-                    if self.exists:
+                    if self.exists():
                         path = self.path
                         warnings.warn(f'Asset "{self.type_spec.name}" exists but without the sample id.')
                 finally:
@@ -614,7 +617,7 @@ class Asset:
         else:
             return self.path.with_suffix(extension)  # TODO: check if this works for expressions
 
-    @property
+    @property_turned_method(since=EXISTS_IS_A_METHOD_SINCE_VERSION)
     def exists(self):
         """
         Returns whether the asset exists on disk.
@@ -627,7 +630,7 @@ class Asset:
         return bool(file_utils.find_existing_extension(self.path, self.type_spec.extensions))
 
     def delete(self, missing_ok=False):
-        if missing_ok and not self.exists:
+        if missing_ok and not self.exists():
             return
         os.remove(self.existing_path)
 
@@ -665,7 +668,7 @@ class Asset:
         -------
         bool
         """
-        return self.exists and registry.supports_extension(self.existing_extension)
+        return self.exists() and registry.supports_extension(self.existing_extension)
 
     @property
     def checksum(self):
@@ -805,7 +808,6 @@ class ExpressionDataset(Protocol):
     def n_files_expected(self) -> Optional[int]: ...
     @property
     def is_complete(self) -> bool: ...
-    @property
     def exists(self) -> bool: ...
 
     # Back-compat / convenience aliases
@@ -866,19 +868,20 @@ class ExpressionAsset(Asset, ExpressionDataset):
         return Path(self.expression.string()).stem
 
     def delete(self, missing_ok=False):
-        if missing_ok and not self.exists:
+        if missing_ok and not self.exists():
             return
         for f in self.file_list:
             os.remove(f)
 
-    @cached_property
-    def file_list(self):
+    @property
+    def file_list(self) -> list[str]:
         """
-        Returns the FileList source object associated with this pattern.
+        The files that match the expression, listed on disk at each call (tiles can be added or deleted at any time).
 
         Returns
         -------
-
+        list(str)
+            The files, sorted naturally.
         """
         return file_list_backend.file_list(self.path)  # We need path to have the folder
     
@@ -887,7 +890,7 @@ class ExpressionAsset(Asset, ExpressionDataset):
         return file_utils.find_existing_extension(self.file_list[0],
                                                   self.type_spec.extensions)
 
-    @property  # FIXME: make function to avoid confusion with pathlib.Path.exists() (parenthesis and no parenthesis)
+    @property_turned_method(since=EXISTS_IS_A_METHOD_SINCE_VERSION)
     def exists(self):
         """
         Whether all tiles exist on disk.
@@ -909,16 +912,16 @@ class ExpressionAsset(Asset, ExpressionDataset):
         bool
             True if all tiles exist, False otherwise.
         """
-        # noinspection PyTypeChecker
-        if not self.file_list:
+        files = self.file_list  # One listing answers the whole question
+        if not files:
             warnings.warn(f'No tiles found for channel {self.base_name} with expression {self.expression}')
             return False
 
-        expected = self.n_files_expected
+        expected = self._n_files_expected(files)
         if expected is None: # Cannot infer expectation -> dataset cannot be considered complete
             return False
 
-        return self.n_files_present == expected
+        return len(files) == expected
 
     @property
     def n_files_present(self) -> int:
@@ -938,12 +941,18 @@ class ExpressionAsset(Asset, ExpressionDataset):
     @property
     def file_tag_values(self) -> list[dict[str, Any]]:
         """One {tag_name: value} dict per file of file_list (same order): the values of the tags of its name"""
-        return [self.expression.values(f) for f in self.file_list]
+        return self._tag_values(self.file_list)
+
+    def _tag_values(self, files) -> list[dict[str, Any]]:
+        return [self.expression.values(f) for f in files]
 
     @property
     def tag_ranges(self) -> dict[str, range]:
         """The range of the values of each integer tag over the files, as in their names (none without files)"""
-        file_tag_values = self.file_tag_values
+        return self._tag_ranges(self.file_list)
+
+    def _tag_ranges(self, files) -> dict[str, range]:
+        file_tag_values = self._tag_values(files)
         if not file_tag_values:
             return {}
         return {name: range(min(tag_values[name] for tag_values in file_tag_values),
@@ -952,6 +961,9 @@ class ExpressionAsset(Asset, ExpressionDataset):
 
     @property
     def n_files_expected(self) -> Optional[int]:
+        return self._n_files_expected(self.file_list)
+
+    def _n_files_expected(self, files) -> Optional[int]:
         """
                 Theoretical number of files implied by the integer tag ranges
                 of the expression.
@@ -969,12 +981,12 @@ class ExpressionAsset(Asset, ExpressionDataset):
                 itself (tag widths) does not encode finite bounds; without any
                 samples, we cannot infer how many files *ought* to exist.
                 """
-        if not self.file_list:
+        if not files:
             return None
 
-        ranges = self.tag_ranges
+        ranges = self._tag_ranges(files)
         if not ranges:  # We cannot infer any ranges so we assume complete
-            return self.n_files_present
+            return len(files)
         return math.prod(len(tag_range) for tag_range in ranges.values())
 
     @property
@@ -1021,8 +1033,9 @@ class ExpressionAsset(Asset, ExpressionDataset):
         if self.is_tiled:
             raise ValueError(f'Asset {self} is tiled. Cannot determine shape without stitching.')
         else:
-            tile_shape = source_geometry.shape(self.file_list[0])
-            return len(self.file_list), tile_shape[0], tile_shape[1]
+            files = self.file_list
+            tile_shape = source_geometry.shape(files[0])
+            return len(files), tile_shape[0], tile_shape[1]
 
     def convert(self, new_extension, processes=None, verbose=False, **kwargs):
         if self.is_existing_source:
@@ -1045,11 +1058,12 @@ class ExpressionAsset(Asset, ExpressionDataset):
         # find all existing expressions using self.extensions_to_directories
         header = getattr(self, 'header', '{} {}')
         hdr_str = header.format(self.type_spec.resource_type, self.type_spec.name)
-        ranges = self.tag_ranges
+        files = self.file_list
+        ranges = self._tag_ranges(files)
         tag_names = ', '.join(ranges)
         tile_lower = tuple(tag_range.start for tag_range in ranges.values())
         tile_upper = tuple(tag_range[-1] for tag_range in ranges.values())
-        pattern_line = (f'{hdr_str}: {self.expression.string()} {{{self.n_files_present} files,'
+        pattern_line = (f'{hdr_str}: {self.expression.string()} {{{len(files)} files,'
                         f' {tag_names}: {tile_lower} -> {tile_upper}}}')
         if self.extensions_to_directories:
             for ext, directory in self.extensions_to_directories.items():
@@ -1077,28 +1091,30 @@ class StackedAsset(ExpressionAsset):
                                      f'got {int_tags} for {self.expression}')
         return int_tags[0]
 
-    @cached_property
+    @property
     def stack_indices(self) -> np.ndarray:
         """
         Values of the stack axis for each file.
         """
+        return self._stack_indices(self.file_list)
+
+    def _stack_indices(self, files) -> np.ndarray:
         vals = []
         name = self.stack_tag.name
-        for f in self.file_list:
+        for f in files:
             v = self.expression.values(f)
             vals.append(v[name])
         if not vals:
             return np.empty((0,), dtype=int)
         return np.asarray(vals, dtype=int)
 
-    @property
-    def n_files_expected(self) -> Optional[int]:
+    def _n_files_expected(self, files) -> Optional[int]:
         """
         Theoretical number of slices for a contiguous 1D stack.
         """
-        if self.n_files_present == 0:  # FIXME: why
+        if not files:  # FIXME: why
             return None
-        idx = self.stack_indices
+        idx = self._stack_indices(files)
         lo, hi = idx.min(), idx.max()
         return int(hi - lo + 1)
 
@@ -1114,8 +1130,7 @@ class TiledAsset(ExpressionAsset):
                     names.append(t.label(i))
         return names
 
-    @property
-    def n_files_expected(self) -> Optional[int]:
+    def _n_files_expected(self, files) -> Optional[int]:
         """
         The number of tiles.
 
@@ -1124,24 +1139,28 @@ class TiledAsset(ExpressionAsset):
         int
             The number of tiles.
         """
-        if self.n_files_present == 0:
+        if not files:
             return None
-        return math.prod(self.tile_grid_shape.values())
+        return math.prod(len(axis_range) for axis_range in self._tile_grid_ranges(files).values())
 
     @property
     def tile_grid_ranges(self) -> dict[str, range]:
         """The range of the X and Y tag values of the files, as in their names (just 0 along an axis without tag)"""
-        if not self.file_list:
+        return self._tile_grid_ranges(self.file_list)
+
+    def _tile_grid_ranges(self, files) -> dict[str, range]:
+        if not files:
             raise ValueError(f'No tiles found for asset {self} with expression {self.expression}')
-        ranges = self.tag_ranges
+        ranges = self._tag_ranges(files)
         return {axis: ranges.get(axis, range(1)) for axis in 'XY'}
 
     @property
     def tile_grid_indices(self) -> list[dict[str, int]]:
         """One {'X': column, 'Y': row} dict per file of file_list (same order), counted from the start of the ranges"""
-        ranges = self.tile_grid_ranges
+        files = self.file_list
+        ranges = self._tile_grid_ranges(files)
         return [{axis: tag_values.get(axis, 0) - ranges[axis].start for axis in 'XY'}
-                for tag_values in self.file_tag_values]
+                for tag_values in self._tag_values(files)]
 
     @property
     def tile_grid_shape(self) -> dict[str, int]:

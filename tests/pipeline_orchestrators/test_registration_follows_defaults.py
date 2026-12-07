@@ -105,3 +105,59 @@ def test_a_channel_whose_partner_is_not_chosen_is_listed_as_not_registered(exper
 
     assert registration.channel_was_registered('fos') is False
     registration.get('aligned', channel='fos')  # Nothing to parametrize: no registration is planned yet
+
+
+# ----------------------------------------------------------------------------------- the alignment files (#P0027)
+
+ATLAS_ALIGNMENT_FILES = (['align_affine.txt', 'align_bspline.txt'], [0, 0])
+REGULAR_ALIGNMENT_FILES = (['align_affine.txt'], [0])
+
+
+def alignment_files(experiment) -> dict:
+    """(params_files, landmarks_weights) of each channel"""
+    channels = experiment.get_config_view()['registration']['channels']
+    return {channel: (config['params_files'], config['landmarks_weights']) for channel, config in channels.items()}
+
+
+def add_the_reference_after_its_data_type(channel_editor):
+    channel_editor.add('auto')
+    channel_editor.set_data_type('auto', 'autofluorescence')
+    channel_editor.add('fos', 'nuclei')
+
+
+def add_the_reference_with_its_data_type(channel_editor):
+    channel_editor.add('auto', 'autofluorescence')
+    channel_editor.add('fos', 'nuclei')
+
+
+def add_the_reference_last(channel_editor):
+    channel_editor.add('fos', 'nuclei')
+    channel_editor.add('auto', 'autofluorescence')
+
+
+@pytest.mark.parametrize('add_channels', [add_the_reference_after_its_data_type, add_the_reference_with_its_data_type,
+                                          add_the_reference_last])
+def test_the_atlas_is_aligned_with_the_affine_and_b_spline_steps_and_the_other_channels_with_the_affine_one(
+        experiment, channel_editor, add_channels):
+    add_channels(channel_editor)
+
+    assert alignment_files(experiment) == {'auto': ATLAS_ALIGNMENT_FILES, 'fos': REGULAR_ALIGNMENT_FILES}
+
+
+def test_a_channel_which_stops_being_the_reference_takes_the_affine_step_only(experiment, channel_editor):
+    channel_editor.add('auto', 'autofluorescence')
+    channel_editor.add('dapi', 'nuclei')
+
+    experiment.apply_ui_patch({'registration': {'reference_channel': 'dapi'}})
+
+    assert alignment_files(experiment) == {'auto': REGULAR_ALIGNMENT_FILES, 'dapi': ATLAS_ALIGNMENT_FILES}
+
+
+def test_alignment_files_set_by_hand_stay_when_the_channel_becomes_the_reference(experiment, channel_editor):
+    channel_editor.add('auto')
+    hand_set_files = {'params_files': ['my_affine.txt'], 'landmarks_weights': [50]}
+    experiment.apply_ui_patch({'registration': {'channels': {'auto': hand_set_files}}})
+
+    channel_editor.set_data_type('auto', 'autofluorescence')
+
+    assert alignment_files(experiment)['auto'] == (['my_affine.txt'], [50])

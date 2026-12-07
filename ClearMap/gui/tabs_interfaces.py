@@ -15,6 +15,7 @@ import numpy as np
 from qtpy.QtWidgets import QWhatsThis, QWidget, QApplication
 
 from ClearMap.Utils.event_bus import BusSubscriberMixin, GUI_THREAD
+from ClearMap.Utils.exceptions import CanceledProcessing
 from ClearMap.Utils.utilities import title_to_snake
 from ClearMap.config.channel import Channel
 from ClearMap.config.compound_keys import is_compound_channel
@@ -605,6 +606,8 @@ class GenericTab(GenericUi, BusSubscriberMixin):
         except Exception as err:
             if bypass_exceptions and isinstance(err, tuple(bypass_exceptions)):
                 raise err  # Leave to caller
+            if isinstance(err, CanceledProcessing):  # The user pressed Abort: nothing to report
+                err._gui_handled = True
             if not getattr(err, '_gui_handled', False):
                 func_name = getattr(func, '__name__', str(func))
                 action = handle_exception(err, parent=self.main_window, context=f'{self.name} → {func_name}')
@@ -615,12 +618,6 @@ class GenericTab(GenericUi, BusSubscriberMixin):
                     QApplication.instance().quit()
             raise err  # Re-raise so caller loops (like run_stitching) can interrupt their sequence
         finally:
-            # Access the private backing field directly instead of going through the property:
-            #   - avoids triggering ExperimentTab's raising property when _sample_manager is None
-            #   - returns None gracefully for GroupTab / BatchTab (no _sample_manager attribute at all)
-            sm = getattr(self, '_sample_manager', None)  # WARNING: intentional private access
-            if sm is not None and sm.workspace is not None:  # WARNING: hacky
-                sm.workspace.executor = None  # FIXME: do not pass workspace but semaphore instead
             if close_when_done:
                 self.main_window.progress_watcher.finish()
             else:
@@ -1202,8 +1199,7 @@ class BatchTab(GroupTab):
         else:
             results_folder = Path(results_folder)
 
-        self.main_window.logger.set_file(results_folder / 'info.log')  # WARNING: set logs to global results folder
-        self.main_window.error_logger.set_file(results_folder / 'errors.html')
+        self.main_window.setup_loggers(results_folder)  # WARNING: set logs to global results folder
         self.main_window.progress_watcher.log_path = self.main_window.logger.file.name
 
         self.set_params()

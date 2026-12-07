@@ -46,6 +46,47 @@ Bug fixes
 - The bug fixes of 3.1.4 (registration of channels aligned through a third channel, the upgrade of a 2.1 experiment,
   the paths to the external programs, empty fields and folder dialogs) are in 3.2.0 too.
 
+3.1.5
+-----
+
+Bug fixes; the configuration files of 3.1.4 are unchanged. One deprecation: ``Asset.exists`` is a method (below).
+
+- Abort: the Abort button stops the running tasks of a step at once (the pools of processes and the external
+  programs), and a step stopped this way shows no error dialog.
+- Failures in parallel steps: a failed block, file, tile pair or slice stops the step at once with its own error
+  (stitching, block processing, conversion of the tiles), and a worker which died is reported as an error, not as a
+  cancel (stitching, cell detection).
+- Opening an experiment converts no tiles and imports no channel: the GUI asks first. A channel which is stitched is
+  not offered for the conversion of its tiles, ``Run stitching`` converts only the tiles its run needs, and the
+  conversion shows its progress tile by tile. Editing the path of a channel no longer opens the data import dialog
+  each time the field loses focus.
+- Stitching: placing a layout whose wobbly alignment did not run says so and names the tiles; the overlay preview of
+  tif tiles shows the tiles, not a black image; checking or unchecking a channel to stitch saves its run in the config.
+- Registration: a failed elastix registration raises an error which names its log. A reference channel which is not
+  aligned with the atlas is refused before the alignment, and the alignment warns when the reference channel is not
+  the autofluorescence channel. When the partner of a channel changes to or from the atlas, its parameter files follow
+  the defaults of the new partner (the atlas needs the B-spline step), unless they were set by hand; aligning with the
+  atlas without a B-spline step warns. The progress of an alignment counts the B-spline iterations. ``View atlas`` and
+  the mini brain no longer need the registration to be set up.
+- Post-processing (cell map, tract map, tube map, colocalization): a step which reads the stitched image or another
+  result checks that it exists before it starts, and names the step which makes it. Smoothing and filling a vessel
+  channel no longer need its stitched image. A tuning cell detection which fails before detecting no longer leaves the
+  experiment in debug mode.
+- Tube map: a binarization asked for its ``binary_status`` writes it; building the graph of channels which were never
+  combined, or plotting a binarization result which is missing, names the missing files; reducing a graph with more
+  vertices than edges no longer indexes its edges with vertex ids.
+- Files: a tiled or stacked file pattern lists the files on disk each time it is asked (the files written after its
+  first listing were missed).
+- Log files: ``info.log``, ``errors.html`` and ``progress.log`` are files of the workspace; the progress log of a group
+  analysis is written in its results folder.
+- GUI: the performance monitor reads the GPU in a thread (no file left in ``/tmp``, no pool broken by a Ctrl+C).
+- Scripts and visualization: the colocalization check reports a channel whose cells table is missing;
+  ``plot_regular_polygon`` centres the view only when ``center_view`` is true.
+
+Deprecation: ``Asset.exists`` is a method, as ``Path.exists`` and ``Source.exists``: call it, ``asset.exists()``.
+Reading it as before (``if asset.exists:``) still works and gives the same answer, with a ``DeprecationWarning``; a
+later release will refuse it.
+
 3.1.4
 -----
 

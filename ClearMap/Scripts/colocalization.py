@@ -58,9 +58,9 @@ def check_colocalization_prerequisites(sample_manager, registration_processor):
         shape_asset = detector.get('cells', channel=channel, asset_sub_type='shape')
         cells_feather = detector.get_path('cells', channel=channel, extension='.feather')
 
-        if not shape_asset.exists:
+        if not shape_asset.exists():
             results[channel] = (False, 'Shape file missing — re-run CellMap with save_shape=True')
-        elif not cells_feather.exists:
+        elif not cells_feather.exists():
             results[channel] = (False, 'Aligned cells table (.feather) missing — run atlas_align() first')
         else:
             results[channel] = (True, f'OK (shape dtype={shape_asset.dtype()})')

@@ -7,16 +7,20 @@ their files, elastix aligned without them, silently; with weights for a subset o
 (raise NotImplemented: TypeError).
 """
 import re
+from pathlib import Path
 
 import pytest
 
+import ClearMap.Settings as settings
 from ClearMap.Utils.exceptions import AssetNotFoundError, ClearMapNotImplementedError
+from ClearMap.Utils.utilities import CancelToken
 from ClearMap.pipeline_orchestrators import registration_orchestrator
 from ClearMap.pipeline_orchestrators.registration_orchestrator import (LANDMARKS_WEIGHT_MAX, LANDMARKS_WEIGHT_MIN,
                                                                      RegistrationProcessor, elastix_landmarks_weight)
 
 CHANNEL = 'autofluorescence'
 PARAMS_FILES = ['align_affine.txt', 'align_bspline.txt']
+ALIGNMENT_FILES_FOLDER = Path(settings.resources_path) / 'Alignment'  # The shipped files: their steps are read
 
 
 class FakeAsset:
@@ -33,8 +37,8 @@ class FakeRegistrationProcessor:
     def __init__(self, folder, landmarks_weights):
         self.folder = folder
         self.config = {'channels': {CHANNEL: {'params_files': PARAMS_FILES, 'landmarks_weights': landmarks_weights}}}
-        self.registration_params_files = {CHANNEL: [folder / name for name in PARAMS_FILES]}
-        self.workspace = 'workspace'
+        self.registration_params_files = {CHANNEL: [ALIGNMENT_FILES_FOLDER / name for name in PARAMS_FILES]}
+        self.cancel_token = CancelToken()
 
     def get_fixed_moving_channels(self, channel):
         return 'reference', channel

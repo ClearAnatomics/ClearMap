@@ -218,7 +218,7 @@ def plot_mesh_3d(coordinates, faces, view=None, shading='smooth', color=None, fa
 
 
 def plot_regular_polygon(center, sides=4, title=None, view=None, color='red',
-                         border_color=None, border_width=1, radius=1.0,  **kwargs):
+                         border_color=None, border_width=1, radius=1.0, center_view=True, **kwargs):
     # build visuals
     PolyVisual = vispy.scene.visuals.create_visual_node(vispy.visuals.RegularPolygonVisual)
 
