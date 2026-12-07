@@ -7,6 +7,9 @@ bins were read back from the result of a first ``agg()`` that does not return th
 """
 import numpy as np
 import pandas as pd
+import pytest
+
+pytest.importorskip('pyamg')  # Imported by the vasculature flow solver, which the scripts import; not in ClearMap3.yml
 
 from ClearMap.Scripts.vasculature_stats_scripts import bin_props
 
