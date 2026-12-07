@@ -789,7 +789,7 @@ class ManageAssetsWidget(WizardWidget):
                 txt += f'File: \n'
                 txt += f'    format: {asset.type_spec._file_format_category}\n'
                 txt += f'    path: {asset.path}\n'
-                if not asset.is_folder and asset.exists:
+                if not asset.is_folder and asset.exists():
                     txt += f'    size: {bytes_to_human(asset.size)}\n'
                     txt += f'    extensions found: {asset.existing_extension}\n'
                 if asset.compressed_path.exists():
@@ -844,7 +844,7 @@ class ManageAssetsWidget(WizardWidget):
                                 self.sample_manager.workspace.asset_collections[channel].items()})
 
         if self.dlg.existingOnlyCheckBox.isChecked():
-            self.assets = {k: asset for k, asset in self.assets.items() if asset.exists}
+            self.assets = {k: asset for k, asset in self.assets.items() if asset.exists()}
 
         if self.dlg.fileFormatCategoryComboBox.currentText() != 'Any':
             selected_format = self.dlg.fileFormatCategoryComboBox.currentText()
@@ -861,7 +861,7 @@ class ManageAssetsWidget(WizardWidget):
 
         if size_max != 0:
             self.assets = {k: asset for k, asset in self.assets.items() if
-                           asset.exists and
+                           asset.exists() and
                            (size_min == 0 or asset.size >= size_min) and
                            (size_max == 0 or asset.size <= size_max)}
 

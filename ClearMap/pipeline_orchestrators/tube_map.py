@@ -303,7 +303,7 @@ class BinaryVesselProcessorSteps(ProcessorSteps):
                 return stored
             try:
                 asset = self.get_asset(prev_asset)
-                if asset.exists:
+                if asset.exists():
                     return asset.path
             except (KeyError, AttributeError, FileNotFoundError,
                     AssetNotFoundError, ClearMapAssetError):  # For skipped steps
@@ -323,7 +323,7 @@ class BinaryVesselProcessorSteps(ProcessorSteps):
                 return stored
             try:
                 asset = self.get_asset(step)
-                if asset.exists:
+                if asset.exists():
                     return asset.path
             except (IndexError, KeyError, AttributeError, FileNotFoundError):
                 continue
@@ -1030,7 +1030,7 @@ class VesselGraphProcessor(TubeMapOrchestrator):
             binary_assets = [self.get('binary', channel=self.compound_channel, asset_sub_type=sub_type)
                              for sub_type in ('final', 'combined')]  # WARNING final changed to deep filled
             for binary_asset in binary_assets:
-                if binary_asset.exists:
+                if binary_asset.exists():
                     return binary_asset.path
             missing_file_names = ' nor '.join(binary_asset.path.name for binary_asset in binary_assets)
             raise AssetNotFoundError(
@@ -1586,7 +1586,7 @@ class VesselGraphProcessor(TubeMapOrchestrator):
         from ClearMap.Visualization.Qt import Plot3d as q_p3d
         filters, operators = self._with_degree_filter(None, vertex_degrees, filters, operators)
         density_asset = self.density_asset(weight, filters, operators)
-        if not density_asset.exists:
+        if not density_asset.exists():
             raise AssetNotFoundError(f'No density map {density_asset.path.name}: '
                                      f'run the voxelization with this weight and these filters first.',
                                      asset_path=str(density_asset.path), asset_type='density')

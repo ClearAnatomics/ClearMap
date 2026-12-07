@@ -164,7 +164,7 @@ class CellDetector(ChannelPipelineOrchestrator):
 
     @property
     def detected(self):
-        return self.get('cells', channel=self.channel, asset_sub_type='raw').exists
+        return self.get('cells', channel=self.channel, asset_sub_type='raw').exists()
 
     def post_process_cells(self):
         self.filter_cells()
@@ -493,7 +493,7 @@ class CellDetector(ChannelPipelineOrchestrator):
                 return
 
         asset = self.get(**asset_properties)
-        requirements = [(asset, asset.exists), (self.df_path, self.df_path.exists())]  # asset.exists is a property
+        requirements = [(asset, asset.exists()), (self.df_path, self.df_path.exists())]
         if not all(ok for _, ok in requirements):
             raise MissingRequirementException(f'Cannot plot 3D scatter with atlas colors',
                                               missing_items=[r for r, ok in requirements if not ok],
@@ -621,14 +621,14 @@ class CellDetector(ChannelPipelineOrchestrator):
         return plot_3d.plot(sources, title=titles, arrange=arrange, sync=sync, lut=luts, parent=parent)
 
     def get_n_detected_cells(self):
-        if self.get('cells', channel=self.channel, asset_sub_type='raw').exists:
+        if self.get('cells', channel=self.channel, asset_sub_type='raw').exists():
             _, coords = self.get_coords(coord_type='raw')
             return np.max(coords.shape)  # TODO: check dimension instead
         else:
             return 0
 
     def get_n_filtered_cells(self):
-        if self.get('cells', channel=self.channel, asset_sub_type='filtered').exists:
+        if self.get('cells', channel=self.channel, asset_sub_type='filtered').exists():
             _, coords = self.get_coords(coord_type='filtered')
             return np.max(coords.shape)  # TODO: check dimension instead
         else:

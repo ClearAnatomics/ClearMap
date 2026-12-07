@@ -90,7 +90,7 @@ def requires_assets(required_assets):
                     continue
                 asset = instance.workspace.get(required.asset_type, channel=channel,
                                                asset_sub_type=required.asset_sub_type, extension=required.extension)
-                if not asset.exists:
+                if not asset.exists():
                     raise _missing_asset_error(required, asset, channel, required_by)
             return func(*args, **kwargs)
         return checked_step

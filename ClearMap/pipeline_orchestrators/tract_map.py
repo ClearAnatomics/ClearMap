@@ -205,7 +205,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
 
         mask = str(self.get_path('binary', channel=self.channel))
         output_asset = self.get('binary', asset_sub_type='pixels_raw', channel=self.channel)
-        if output_asset.exists:
+        if output_asset.exists():
             output_asset.delete()
         if as_memmap:
             perf_cfg = self.cfg_coordinator.get_config_view(self.config_name)['performance']
@@ -435,10 +435,10 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         ws_debug_backup = self.workspace.debug
         self.workspace.debug = debug
         binary_asset = self.get('binary', channel=self.channel)
-        if not binary_asset.exists:
+        if not binary_asset.exists():
             raise MissingRequirementException(f'plot_binary missing file: {binary_asset.path} not found')
         stitched_asset = self.get('stitched', channel=self.channel)
-        if stitched_asset.exists:
+        if stitched_asset.exists():
             to_plot = [[binary_asset.path, stitched_asset.path]]
         else:
             to_plot = binary_asset.path
@@ -514,7 +514,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         from ClearMap.Visualization.Qt import Plot3d as q_plot_3d
 
         asset = self.get('density', channel=self.channel, asset_sub_type='counts')
-        if not asset.exists:
+        if not asset.exists():
             raise MissingRequirementException(f'plot_voxelized_counts missing file: {asset.path} not found')
         dv = q_plot_3d.plot(asset.path, title=f'Voxelized counts', arrange=False, lut='flame')[0]
         return [dv]

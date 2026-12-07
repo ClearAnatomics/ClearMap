@@ -119,6 +119,9 @@ from ClearMap.config.compound_keys import channel_file_name_token
 from ClearMap.IO.source.backends import file_list_backend, registry
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.exceptions import ClearMapAssetError, AssetNotFoundError
+from ClearMap.Utils.utilities import property_turned_method
+
+EXISTS_IS_A_METHOD_SINCE_VERSION = '3.1.5'  # Asset.exists was a property before (see property_turned_method)
 
 
 def expression_is_tiled(expression: Expression | str | None) -> bool:
@@ -260,7 +263,7 @@ class Asset:
     def __repr__(self):
         header = getattr(self, 'header', '{} {}')
         hdr_str = header.format(self.type_spec.resource_type, self.type_spec.name)
-        if self.exists:
+        if self.exists():
             if self.is_folder:
                 return f'{hdr_str}: directory\n'
             elif self.is_expression:
@@ -544,14 +547,14 @@ class Asset:
             If nothing is found, raise a FileNotFound error.
         """
         path = None
-        if not self.exists and not self.is_expression:
+        if not self.exists() and not self.is_expression:
             if self.compressed_path.exists():
                 self.decompress()
             else:
                 sample_id = self.sample_id
                 try:
                     self.sample_id = ''
-                    if self.exists:
+                    if self.exists():
                         path = self.path
                         warnings.warn(f'Asset "{self.type_spec.name}" exists but without the sample id.')
                 finally:
@@ -614,7 +617,7 @@ class Asset:
         else:
             return self.path.with_suffix(extension)  # TODO: check if this works for expressions
 
-    @property
+    @property_turned_method(since=EXISTS_IS_A_METHOD_SINCE_VERSION)
     def exists(self):
         """
         Returns whether the asset exists on disk.
@@ -627,7 +630,7 @@ class Asset:
         return bool(file_utils.find_existing_extension(self.path, self.type_spec.extensions))
 
     def delete(self, missing_ok=False):
-        if missing_ok and not self.exists:
+        if missing_ok and not self.exists():
             return
         os.remove(self.existing_path)
 
@@ -665,7 +668,7 @@ class Asset:
         -------
         bool
         """
-        return self.exists and registry.supports_extension(self.existing_extension)
+        return self.exists() and registry.supports_extension(self.existing_extension)
 
     @property
     def checksum(self):
@@ -805,7 +808,6 @@ class ExpressionDataset(Protocol):
     def n_files_expected(self) -> Optional[int]: ...
     @property
     def is_complete(self) -> bool: ...
-    @property
     def exists(self) -> bool: ...
 
     # Back-compat / convenience aliases
@@ -866,7 +868,7 @@ class ExpressionAsset(Asset, ExpressionDataset):
         return Path(self.expression.string()).stem
 
     def delete(self, missing_ok=False):
-        if missing_ok and not self.exists:
+        if missing_ok and not self.exists():
             return
         for f in self.file_list:
             os.remove(f)
@@ -888,7 +890,7 @@ class ExpressionAsset(Asset, ExpressionDataset):
         return file_utils.find_existing_extension(self.file_list[0],
                                                   self.type_spec.extensions)
 
-    @property  # FIXME: make function to avoid confusion with pathlib.Path.exists() (parenthesis and no parenthesis)
+    @property_turned_method(since=EXISTS_IS_A_METHOD_SINCE_VERSION)
     def exists(self):
         """
         Whether all tiles exist on disk.

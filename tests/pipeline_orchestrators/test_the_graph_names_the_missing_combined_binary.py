@@ -18,6 +18,15 @@ CHANNELS = ('SM22', 'Podo_CD31')
 SAMPLE_DIRECTORY = Path('/data/sample')
 
 
+class FakeBinary:
+    def __init__(self, path, *, present):
+        self.path = path
+        self._present = present
+
+    def exists(self):
+        return self._present
+
+
 class _GraphProcessor(VesselGraphProcessor, abstract=True):
     """The graph processor of a sample in which the binaries of existing_sub_types exist, without a workspace"""
     # abstract: it belongs to no pipeline, so the orchestrator contract tests do not list it
@@ -32,7 +41,7 @@ class _GraphProcessor(VesselGraphProcessor, abstract=True):
 
     def get(self, asset_type, channel, asset_sub_type):
         path = SAMPLE_DIRECTORY / f'{"-".join(channel)}_{asset_type}_{asset_sub_type}.npy'
-        return SimpleNamespace(path=path, exists=asset_sub_type in self._existing_sub_types)
+        return FakeBinary(path, present=asset_sub_type in self._existing_sub_types)
 
     def get_path(self, *args, **kwargs):
         return SAMPLE_DIRECTORY / 'skeleton.npy'

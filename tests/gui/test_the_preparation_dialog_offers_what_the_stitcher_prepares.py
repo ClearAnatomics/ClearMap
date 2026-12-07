@@ -4,12 +4,16 @@ stitching worker prepares them (prepare_all_channels_raw_data). Both ask the wor
 (needs_raw_data_preparation): a tiled channel not set to use npy is stitched from its tif tiles, so it is not offered.
 A copy of the rule in the tab offered it, and saying yes then did nothing for it.
 """
-from types import SimpleNamespace
 
 from ClearMap.gui import tabs
 from ClearMap.gui.tabs import SampleInfoTab
 
 CHANNELS_NEEDING_PREPARATION = {'tiled_npy': True, 'tiled_tif': False, 'prestitched': True}  # As the worker says
+
+
+class MissingAsset:
+    def exists(self):
+        return False
 
 
 class FakeStitchingWorker:
@@ -30,7 +34,7 @@ class FakeSampleManager:
         return False
 
     def get(self, asset_type, channel):
-        return SimpleNamespace(exists=False)
+        return MissingAsset()
 
 
 class FakeExperimentController:

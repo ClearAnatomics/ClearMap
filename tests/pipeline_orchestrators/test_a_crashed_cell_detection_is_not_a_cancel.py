@@ -20,7 +20,9 @@ CHANNEL = 'fos'
 
 class FakeAsset:
     path = 'cells.npy'
-    exists = True
+
+    def exists(self):
+        return True
 
     def delete(self, missing_ok=False):
         pass

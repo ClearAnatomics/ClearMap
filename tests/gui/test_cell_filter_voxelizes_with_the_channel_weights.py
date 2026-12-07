@@ -22,7 +22,8 @@ class FakeCellMapParams:
 
 
 class FakeAsset:
-    exists = True
+    def exists(self):
+        return True
 
 
 class FakeSampleManager:

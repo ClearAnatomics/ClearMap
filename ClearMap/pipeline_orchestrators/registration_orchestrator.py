@@ -343,7 +343,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         if fixed_channel is None or moving_channel is None:  # Nothing is registered (e.g. intrinsically aligned)
             return False
         asset = self.get('aligned', channel=channel)
-        return asset.specify({'moving_channel': moving_channel, 'fixed_channel': fixed_channel}).exists
+        return asset.specify({'moving_channel': moving_channel, 'fixed_channel': fixed_channel}).exists()
 
     def registration_status(self):
         reg_cfg = self.registration_config
@@ -399,7 +399,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
         for channel in channels:
             for landmark_type in ('fixed', 'moving'):
                 asset = self.get_elx_asset(f'{landmark_type}_landmarks', channel=channel)
-                if asset.exists:
+                if asset.exists():
                     asset.delete()
 
     def get_fixed_moving_channels(self, channel):
@@ -432,18 +432,18 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
     def resample_channel(self, channel, increment_main=False):  # set increment_main to True for channels > 0
         resampled_asset = self.get('resampled', channel=channel)
-        if not runs_on_ui() and resampled_asset.exists:
+        if not runs_on_ui() and resampled_asset.exists():
             resampled_asset.delete()
-        if resampled_asset.exists:
+        if resampled_asset.exists():
             raise FileExistsError(f'Resampled asset ({resampled_asset}) already exists')
         default_resample_parameter = {
             'processes': sanitize_n_processes(self.config['performance']['resampling']['n_processes']),
             'verbose': self.config['verbose']
         }  # WARNING: duplicate (use method ??)
         source_asset = self.get('stitched', channel=channel, default=None)
-        if source_asset is None or not source_asset.exists:
+        if source_asset is None or not source_asset.exists():
             source_asset = self.get('raw', channel)
-        if not source_asset.exists:
+        if not source_asset.exists():
             raise FileNotFoundError(f'Cannot resample {channel}, source {source_asset} missing')
 
         if source_asset.is_tiled:
@@ -469,7 +469,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
                                      cancel_token=self.cancel_token,
                                      **default_resample_parameter)
         assert result.array.max() != 0, f'Resampled {channel} has no data'
-        assert resampled_asset.exists, f'Resampled {channel} not saved at {resampled_asset.path}'
+        assert resampled_asset.exists(), f'Resampled {channel} not saved at {resampled_asset.path}'
 
     @property
     def n_registration_steps(self):
@@ -584,7 +584,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
     def get_atlas_files(self):
         if not self.get('atlas', asset_sub_type='annotation',
-                        channel=self.sample_manager.alignment_reference_channel).exists:
+                        channel=self.sample_manager.alignment_reference_channel).exists():
             self.setup_atlases()
         atlas_files = {}
         for channel in self.channels:
@@ -759,7 +759,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
 
                 # Add to workspace
                 asset = self.get('atlas', channel=channel, default=None)
-                if asset is None or not asset.exists:
+                if asset is None or not asset.exists():
                     channel_spec = self.get('raw', channel=channel).channel_spec
                     atlas_asset = self.create_atlas_asset(self.annotators[channel], channel_spec)
                     self.workspace.add_asset(atlas_asset)

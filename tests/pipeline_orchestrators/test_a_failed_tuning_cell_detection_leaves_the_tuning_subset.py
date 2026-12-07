@@ -24,7 +24,9 @@ class FakeAsset:
 class MissingAsset:
     path = Path('debug_stitched_fos.npy')
     is_expression = False
-    exists = False
+
+    def exists(self):
+        return False
 
 
 class FakeWorkspace:

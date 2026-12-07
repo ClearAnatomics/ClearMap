@@ -311,7 +311,7 @@ class ProcessorSteps(ABC):
         bool
             ``True`` if the corresponding asset exists.
         """
-        return self.asset_from_step_name(step_name).exists
+        return self.asset_from_step_name(step_name).exists()
 
     def get_next_steps(self, step_name: str) -> list[str]:
         """
@@ -345,7 +345,7 @@ class ProcessorSteps(ABC):
         """
         for step_name in self.get_next_steps(target_step_name):
             asset = self.asset_from_step_name(step_name)
-            if asset.exists:
+            if asset.exists():
                 warnings.warn(f'WARNING: Removing downstream step {step_name!r}: {asset.path}')
                 asset.path.unlink(missing_ok=True)
 
@@ -375,7 +375,7 @@ class ProcessorSteps(ABC):
             step = self.steps[idx]
 
         asset = self.asset_from_step_name(step)
-        if asset.exists:
+        if asset.exists():
             return asset
 
         if not step_back:
@@ -384,7 +384,7 @@ class ProcessorSteps(ABC):
         # TODO: return how many before and step name
         for prev in reversed(self.steps[:idx]):
             candidate = self.asset_from_step_name(prev)
-            if candidate.exists:
+            if candidate.exists():
                 return candidate
 
         raise IndexError(f'No existing asset found at or before step {step!r}')

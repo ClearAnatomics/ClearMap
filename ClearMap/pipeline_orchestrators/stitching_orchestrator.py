@@ -89,7 +89,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             n_procs = self.config['performance']['file_conversion']['n_processes']
             n_procs = sanitize_n_processes(n_procs)
             file_list = asset.file_list
-            if not file_list and not asset.variant(extension='.npy').exists:  # Converting nothing does not fail
+            if not file_list and not asset.variant(extension='.npy').exists():  # Converting nothing does not fail
                 raise AssetNotFoundError(f'No tiles of channel "{channel}" match "{asset.expression}". '
                                          f'Check the path of the tiles of the channel in the sample tab.')
             if not file_list or Path(file_list[0]).suffix == '.tif':
@@ -128,7 +128,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
 
         def tree_is_stitchable(root_channel, strict):
             cfg = self.config['channels'].get(root_channel)
-            has_layout = self.get('layout', channel=root_channel, asset_sub_type='placed').exists
+            has_layout = self.get('layout', channel=root_channel, asset_sub_type='placed').exists()
             if not (cfg['run'] or has_layout):
                 msg = (f"Cannot stitch tree with root `{root_channel}`:"
                        f" {root_channel} does not have a layout and is not set for stitching.")
@@ -273,10 +273,10 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         Once it is stitched, it needs none: the steps after the stitching use the stitched volume.
         """
         if self.sample_manager.is_tiled(channel):
-            if not force and self.sample_manager.get('stitched', channel=channel).exists:
+            if not force and self.sample_manager.get('stitched', channel=channel).exists():
                 return False
             return self.should_convert_tiles(channel, force=force)
-        return force or not self.sample_manager.get('stitched', channel=channel).exists
+        return force or not self.sample_manager.get('stitched', channel=channel).exists()
 
     def prepare_channel_raw_data(self, channel: str) -> None:
         """Make the working asset of channel: the npy tiles of a tiled channel, the stitched volume of the others"""
@@ -352,7 +352,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         if stitched_path.exists():
             return  # idempotent
 
-        if raw_asset.is_regular_file and raw_asset.exists:
+        if raw_asset.is_regular_file and raw_asset.exists():
             # Single file (pre-stitched) — link, don't copy
             stitched_path.parent.mkdir(parents=True, exist_ok=True)
             link_or_copy(raw_asset.path.resolve(), stitched_path)
@@ -427,7 +427,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         self.stack_columns(channel)  # If x/y/z, stack first
         channel_cfg = self.config['channels'][channel]
 
-        has_layout = self.get('layout', channel=channel, asset_sub_type='placed').exists
+        has_layout = self.get('layout', channel=channel, asset_sub_type='placed').exists()
         if channel_cfg.get('use_existing_layout'):
             if not has_layout:
                 raise MissingRequirementException(f'Channel {channel} set to use existing layout,'
@@ -450,7 +450,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             self._stitch_layout_wobbly(channel)
 
     def channel_was_stitched_rigid(self, channel):
-        return self.get('layout', channel=channel, asset_sub_type='aligned_axis').exists
+        return self.get('layout', channel=channel, asset_sub_type='aligned_axis').exists()
 
     # @check_stopped
     # @requires_assets([RequiredAsset('raw')])
@@ -641,7 +641,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         titles = []
         for c in channels:
             asset = self.get('stitched', channel=c)
-            if asset.exists:
+            if asset.exists():
                 paths.append(asset.path)
                 titles.append(f'{c.title()} stitched')
             else:

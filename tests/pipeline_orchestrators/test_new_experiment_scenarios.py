@@ -250,7 +250,7 @@ def test_raw_data_of_a_pre_stitched_channel_is_prepared_without_the_stitching_co
         prepared = stitching_worker.prepare_all_channels_raw_data()
 
     assert prepared == ['test']
-    assert experiment.sample_manager.get('stitched', channel='test').exists
+    assert experiment.sample_manager.get('stitched', channel='test').exists()
     assert not stitching_worker.setup_complete  # Nothing to stitch
     assert [str(w.message) for w in caught] == []  # Nothing to warn about either
 

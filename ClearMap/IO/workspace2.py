@@ -1052,10 +1052,10 @@ class Workspace2:  # REFACTOR: subclass dict
             out += f'  Channel: {channel}\n'
             for asset_type, asset in assets_collection.items():
                 asset.header = header
-                symbol = ok_symbol if asset.exists else n_ok_symbol
+                symbol = ok_symbol if asset.exists() else n_ok_symbol
                 out += f'    {symbol} {asset_type} ({asset.type_spec.resource_type}): '
                 try:
-                    if asset.exists:
+                    if asset.exists():
                         out += f'{asset}\n'
                     else:
                         out += f'{asset.base_name} (not found)\n'

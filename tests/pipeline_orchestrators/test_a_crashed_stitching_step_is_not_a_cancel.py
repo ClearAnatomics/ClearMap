@@ -41,7 +41,7 @@ def test_a_step_whose_worker_died_stops_the_stitching_with_an_error_naming_the_s
     with pytest.raises(WorkerProcessDiedError, match=f'The {step} stopped: one of its worker processes died'):
         stitching.stitch_channel('main')
 
-    assert not stitching.get('stitched', channel='main').exists
+    assert not stitching.get('stitched', channel='main').exists()
 
 
 def test_after_a_crash_of_the_wobbly_alignment_the_layout_is_neither_saved_as_aligned_nor_placed(stitching,
@@ -51,8 +51,8 @@ def test_after_a_crash_of_the_wobbly_alignment_the_layout_is_neither_saved_as_al
     with pytest.raises(WorkerProcessDiedError):
         stitching.stitch_channel('main')
 
-    assert not stitching.get('layout', channel='main', asset_sub_type='aligned').exists
-    assert not stitching.get('layout', channel='main', asset_sub_type='placed').exists
+    assert not stitching.get('layout', channel='main', asset_sub_type='aligned').exists()
+    assert not stitching.get('layout', channel='main', asset_sub_type='placed').exists()
 
 
 @STEPS
@@ -63,4 +63,4 @@ def test_a_step_canceled_with_the_abort_button_stops_the_stitching_without_error
     stitching.stitch_channel('main')
 
     assert stitching.stopped
-    assert not stitching.get('stitched', channel='main').exists
+    assert not stitching.get('stitched', channel='main').exists()

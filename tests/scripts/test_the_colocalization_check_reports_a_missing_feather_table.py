@@ -12,7 +12,8 @@ CHANNEL = 'fos'
 
 
 class ExistingShape:
-    exists = True
+    def exists(self):
+        return True
 
     def dtype(self):
         return 'bool'

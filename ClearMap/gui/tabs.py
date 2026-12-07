@@ -746,7 +746,7 @@ class StitchingTab(PreProcessingTab["StitchingProcessor"]):
         self.ui.plotChannelsCheckableListWidget.clear()
         for chan in self.sample_manager.stitchable_channels:
             # if not self.params[chan].skip:
-            if self.sample_manager.get('stitched', channel=chan).exists:
+            if self.sample_manager.get('stitched', channel=chan).exists():
                 self.ui.plotChannelsCheckableListWidget.add_item(chan)
                 # self.ui.plotChannelsCheckableListWidget.set_item_checked(chan, self.params[chan].plot)
 
@@ -967,7 +967,7 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
         for i, channel in enumerate(self.params.keys()):
             if self.params[channel].resample:
                 asset = self.worker.get('stitched', channel=channel)
-                if not asset.exists:
+                if not asset.exists():
                     asset = self.worker.get('raw', channel=channel)
                     if asset.is_tiled and not asset.is_complete:
                         self.main_window.progress_watcher.finish()
@@ -1160,7 +1160,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
 
     def voxelize(self, channel: str) -> None:
         """Creates the cell density plot"""
-        if self.sample_manager.get('cells', channel=channel, postfix='filtered').exists:
+        if self.sample_manager.get('cells', channel=channel, postfix='filtered').exists():
             worker = self.get_worker(channel)
             self.wrap_step('Voxelization', worker.voxelize,
                            step_kw_args={'weights_column': self.params[channel].voxelization_weights},
@@ -1242,7 +1242,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
                        abort_func=detector.stop_process)
         if detector.stopped:
             return
-        if not self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists:
+        if not self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists():
             print('Cell detection aborted or failed. Exiting')
             return
         self.update_cell_number(channel)
@@ -1289,7 +1289,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
                        busy_title='Preparing cell markers')
 
     def __filter_cells(self, channel: str, is_last_step: bool = True) -> None:
-        if self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists:
+        if self.sample_manager.get('cells', channel=channel, asset_sub_type='raw').exists():
             detector = self.get_worker(channel)
             self.wrap_step('Filtering cells', detector.filter_cells, n_steps=2 + (1 - is_last_step),
                            abort_func=detector.stop_process, close_when_done=False)
@@ -1493,7 +1493,7 @@ class TractMapTab(PostProcessingTab['TractMapProcessor']):
 
     def voxelize(self, channel: str) -> None:
         worker = self.get_worker(channel)
-        if worker.get('binary', asset_sub_type='coordinates_transformed').exists:
+        if worker.get('binary', asset_sub_type='coordinates_transformed').exists():
             self.wrap_step('Voxelization', worker.voxelize, abort_func=worker.stop_process, nested=False)
         else:
             self.main_window.popup('Could not run voxelization, missing transformed coordinates.',

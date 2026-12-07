@@ -717,7 +717,7 @@ class SampleManager(OrchestratorBase):
             True if all the tiles exist
         """
         extension = '.npy' if self.use_npy(channel) else None
-        return self.get('raw', channel, extension=extension).exists
+        return self.get('raw', channel, extension=extension).exists()
 
     @property
     @adjuster_safe
@@ -765,7 +765,7 @@ class SampleManager(OrchestratorBase):
 
     def can_convert(self, channel: str) -> bool:
         asset = self.get('raw', channel=channel, sample_id=self.prefix)
-        return asset.is_regular_file and not asset.variant(extension='.npy').exists
+        return asset.is_regular_file and not asset.variant(extension='.npy').exists()
 
     @property
     def channels_to_convert(self) -> list[str]:
@@ -787,13 +787,13 @@ class SampleManager(OrchestratorBase):
             True if the raw channel is in npy format
         """
         channels = [channel] if channel is not None else self.stitchable_channels
-        return any([self.get('raw', channel=channel, sample_id=self.prefix).variant(extension='.npy').exists
+        return any([self.get('raw', channel=channel, sample_id=self.prefix).variant(extension='.npy').exists()
                     for channel in channels])
 
     def use_npy(self, channel: str) -> bool:
         asset = self.get('raw', channel=channel, sample_id=self.prefix)
         cfg = self.cfg_coordinator.get_config_view('stitching')['channels'][channel]
-        return cfg['use_npy'] and str(asset.expression).endswith('.npy') or asset.variant(extension='.npy').exists
+        return cfg['use_npy'] and str(asset.expression).endswith('.npy') or asset.variant(extension='.npy').exists()
 
     @property
     @adjuster_safe
@@ -851,7 +851,7 @@ class SampleManager(OrchestratorBase):
 
         # 3: shape of stitched must match
         stitched = {channel: self.get('stitched', channel=channel, sample_id=self.prefix) for channel in channels}
-        not_stitched = [channel for channel, asset in stitched.items() if not asset.exists]
+        not_stitched = [channel for channel, asset in stitched.items() if not asset.exists()]
         if not not_stitched:
             shapes = {channel: tuple(asset.shape()) for channel, asset in stitched.items()}
             if len(set(shapes.values())) > 1:
@@ -868,7 +868,7 @@ class SampleManager(OrchestratorBase):
 
     def delete_resampled_files(self, channel: str):
         asset = self.get('resampled', channel=channel)
-        if asset.exists:
+        if asset.exists():
             asset.delete()
 
     def get_channel_resolution(self, channel: str) -> tuple[float, float, float]:
@@ -898,7 +898,7 @@ class SampleManager(OrchestratorBase):
 
     def stitched_shape(self, channel: str) -> tuple[int, int, int]:
         asset = self.get('stitched', channel=channel, sample_id=self.prefix)
-        if asset.exists:
+        if asset.exists():
             return asset.shape()
         elif self.resampled_shape(channel) is not None:
             reg_cfg = self.registration_config
@@ -911,7 +911,7 @@ class SampleManager(OrchestratorBase):
 
     def resampled_shape(self, channel: str) -> Optional[tuple[int, int, int]]:
         asset = self.workspace.get('resampled', channel=channel, sample_id=self.prefix)
-        if asset.exists:
+        if asset.exists():
             return asset.shape()
 
     def needs_registering(self, registration_processor: "RegistrationProcessor") -> bool:
