@@ -7,10 +7,16 @@ from ClearMap.pipeline_orchestrators.generic_orchestrators import CanceledProces
 from ClearMap.pipeline_orchestrators.registration_orchestrator import RegistrationProcessor
 
 
+class FakeSampleManager:
+    reference_channel_setting = 'autofluorescence'
+    data_types_by_channel = {'autofluorescence': 'autofluorescence', 'cfos': 'nuclei'}
+
+
 class AbortedRegistrationProcessor:
     """The alignment of the first channel is canceled by the Abort button (stop_process terminates elastix)"""
     align = RegistrationProcessor.align
-    config = {}
+    config = {'channels': {'autofluorescence': {'align_with': 'atlas'}, 'cfos': {'align_with': 'autofluorescence'}}}
+    sample_manager = FakeSampleManager()
     channels_to_register = ['autofluorescence', 'cfos']
 
     def __init__(self):
@@ -22,6 +28,9 @@ class AbortedRegistrationProcessor:
         raise CanceledProcessing
 
     def update_watcher_main_progress(self):
+        pass
+
+    def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
         pass
 
     def publish(self, event):

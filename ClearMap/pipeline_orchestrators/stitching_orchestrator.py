@@ -40,6 +40,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         super().__init__(cfg_coordinator)
         self.sample_manager: SampleManager = sample_manager
         self.__wobbly_stitching_place_re = 'done constructing constraints for component'
+        self.__tile_conversion_re = ('Converting file', re.compile(r'Converting file \d+/\d+ '))
         self.__wobbly_stitching_align_lyt_re = ('Alignment: Wobbly alignment',
                                                 re.compile(r"Alignment:\sWobbly alignment \(\d+, \d+\)->\(\d+, \d+\) "
                                                            r"along axis [0-3] done: elapsed time: \d+:\d{2}:\d{2}.\d+"))
@@ -56,7 +57,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         """The stitchable channels of the sample (see SampleManager.stitchable_channels)"""
         return self.sample_manager.stitchable_channels
 
-    def setup(self, sample_manager: Optional[SampleManager] = None, convert_tiles: bool = False):
+    def setup(self, sample_manager: Optional[SampleManager] = None):
         """
         Attach the workspace of the sample, then set up the stitching proper once the sample is ready for it.
 
@@ -79,16 +80,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             return  # Otherwise, nothing to stitch: not set up, and nothing to say
 
         self.register_in_workspace()
-        if convert_tiles:
-            self.convert_tiles()  # TODO: check if needed
         self._setup_done = True
-
-    @check_stopped
-    def convert_tiles(self, _force=False):
-        """Convert list of input files to numpy files for efficiency reasons"""
-        for channel in self.channels:
-            self.convert_tiles_channel(channel, _force=_force)
-        self.update_watcher_main_progress()
 
     def convert_tiles_channel(self, channel, _force=False):
         self.stack_columns(channel)  # Tiles of one file per plane: their columns are converted
@@ -97,14 +89,16 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             n_procs = self.config['performance']['file_conversion']['n_processes']
             n_procs = sanitize_n_processes(n_procs)
             file_list = asset.file_list
-            if not file_list and not asset.variant(extension='.npy').exists:  # Converting nothing does not fail
+            if not file_list and not asset.variant(extension='.npy').exists():  # Converting nothing does not fail
                 raise AssetNotFoundError(f'No tiles of channel "{channel}" match "{asset.expression}". '
                                          f'Check the path of the tiles of the channel in the sample tab.')
             if not file_list or Path(file_list[0]).suffix == '.tif':
-                try:
-                    asset.convert('.npy', processes=n_procs, workspace=self.workspace, verbose=self.verbose)
-                except BrokenProcessPool:
-                    print(f'File conversion of {channel} to numpy canceled')
+                self.prepare_watcher_for_substep(len(file_list), self.__tile_conversion_re,
+                                                 f'Converting the tiles of channel {channel} to npy')
+                try:  # verbose: the watcher counts the line of each converted file
+                    asset.convert('.npy', processes=n_procs, cancel_token=self.cancel_token, verbose=True)
+                except BrokenProcessPool as error:
+                    self._stop_after_broken_pool(f'conversion of the tiles of channel "{channel}"', error)
                     return
 
     def get_stitching_order(self, strict=False):
@@ -134,7 +128,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
 
         def tree_is_stitchable(root_channel, strict):
             cfg = self.config['channels'].get(root_channel)
-            has_layout = self.get('layout', channel=root_channel, asset_sub_type='placed').exists
+            has_layout = self.get('layout', channel=root_channel, asset_sub_type='placed').exists()
             if not (cfg['run'] or has_layout):
                 msg = (f"Cannot stitch tree with root `{root_channel}`:"
                        f" {root_channel} does not have a layout and is not set for stitching.")
@@ -276,10 +270,13 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         """
         Whether the working asset of channel (see :meth:`prepare_channel_raw_data`) is missing, or force.
         A tiled channel has a working asset (the npy tiles) only if it is set to use npy, it can be stitched from tif.
+        Once it is stitched, it needs none: the steps after the stitching use the stitched volume.
         """
         if self.sample_manager.is_tiled(channel):
+            if not force and self.sample_manager.get('stitched', channel=channel).exists():
+                return False
             return self.should_convert_tiles(channel, force=force)
-        return force or not self.sample_manager.get('stitched', channel=channel).exists
+        return force or not self.sample_manager.get('stitched', channel=channel).exists()
 
     def prepare_channel_raw_data(self, channel: str) -> None:
         """Make the working asset of channel: the npy tiles of a tiled channel, the stitched volume of the others"""
@@ -355,7 +352,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         if stitched_path.exists():
             return  # idempotent
 
-        if raw_asset.is_regular_file and raw_asset.exists:
+        if raw_asset.is_regular_file and raw_asset.exists():
             # Single file (pre-stitched) — link, don't copy
             stitched_path.parent.mkdir(parents=True, exist_ok=True)
             link_or_copy(raw_asset.path.resolve(), stitched_path)
@@ -365,6 +362,18 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 conversion.convert(str(raw_asset.path), str(stitched_path))
             except FileNotFoundError as err:
                 warnings.warn(f'Could not copy/link/stack {channel=}, files not found; {err}')
+
+    def convert_tiles_required_to_stitch(self, channels: list[str]) -> None:
+        """
+        Convert the tiles which the stitching of channels requires: those of the channels set to use npy files whose
+        tiles are not all converted yet (see :meth:`should_convert_tiles`). Never forced: converted tiles stay.
+
+        The one conversion of a run: :meth:`stitch` calls it, and the stitching tab before its own progress dialog.
+        The other conversions are asked for by the user, for one channel (:meth:`prepare_channel_raw_data`).
+        """
+        for channel in channels:
+            if self.should_convert_tiles(channel):
+                self.convert_tiles_channel(channel)
 
     def should_convert_tiles(self, channel, *, force=False) -> bool:
         """Whether the tiles of channel are to be converted to numpy files: it is set to use them, and they are not
@@ -390,9 +399,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                 self.copy_or_stack(channel)  # Nothing to stitch, idempotent
 
         channels = self.channels_to_stitch()
-        for channel in channels:
-            if self.should_convert_tiles(channel):
-                self.convert_tiles_channel(channel)
+        self.convert_tiles_required_to_stitch(channels)
         for channel in channels:
             self.stitch_channel(channel)
             if self.stopped:
@@ -420,7 +427,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         self.stack_columns(channel)  # If x/y/z, stack first
         channel_cfg = self.config['channels'][channel]
 
-        has_layout = self.get('layout', channel=channel, asset_sub_type='placed').exists
+        has_layout = self.get('layout', channel=channel, asset_sub_type='placed').exists()
         if channel_cfg.get('use_existing_layout'):
             if not has_layout:
                 raise MissingRequirementException(f'Channel {channel} set to use existing layout,'
@@ -443,19 +450,14 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             self._stitch_layout_wobbly(channel)
 
     def channel_was_stitched_rigid(self, channel):
-        return self.get('layout', channel=channel, asset_sub_type='aligned_axis').exists
+        return self.get('layout', channel=channel, asset_sub_type='aligned_axis').exists()
 
     # @check_stopped
     # @requires_assets([RequiredAsset('raw')])
     def align_channel_rigid(self, channel, _force=False):
         self.stack_columns(channel)
         if not self.sample_manager.check_has_all_tiles(channel):
-            if self.sample_manager.use_npy(channel):
-                self.convert_tiles_channel(channel)
-                if not self.sample_manager.check_has_all_tiles(channel):
-                    raise MissingRequirementException(f'Channel {channel} missing tiles')
-            else:
-                raise MissingRequirementException(f'Channel {channel} missing tiles')
+            raise MissingRequirementException(f'Channel {channel} missing tiles')
         self.set_watcher_step(f'Stitching {channel} rigid')
         rigid_cfg = self.config['channels'][channel]['rigid']
 
@@ -480,11 +482,11 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         try:
             stitching_rigid.align_layout_rigid_mip(layout, depth=projection_thickness, max_shifts=max_shifts,
                                                    ranges=[None, None, None], background=background_params,
-                                                   clip=25000, processes=n_procs, workspace=self.workspace, verbose=True)
-        except BrokenProcessPool:
-            print('Stitching canceled')
-            self.stopped = True  # FIXME: see if appropriate solution
-            return  # WARNING: do not run stitching_wobbly if rigid failed
+                                                   clip=25000, processes=n_procs, cancel_token=self.cancel_token,
+                                                   verbose=True)
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool('rigid alignment', error)
+            return  # Canceled: stopped is set, the wobbly steps do not run
         layout.place(method='optimization', min_quality=-np.inf, lower_to_origin=True, verbose=True)
         self.update_watcher_main_progress()
 
@@ -542,9 +544,9 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                                           slice_validation_params=slice_validation_params,
                                           prepare_slice=None,
                                           find_shifts=dict(method='tracing', cutoff=3 * np.sqrt(2)),
-                                          processes=n_processes, workspace=self.workspace, verbose=True)
-        except BrokenProcessPool:
-            print('Wobbly stitching canceled')
+                                          processes=n_processes, cancel_token=self.cancel_token, verbose=True)
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool('wobbly alignment', error)
             return
         self.update_watcher_main_progress()
 
@@ -563,9 +565,9 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
                                           smooth_optimized=dict(method='window', window='bartlett',
                                                                 window_length=20, binary=10),
                                           fix_isolated=False, lower_to_origin=True,
-                                          processes=n_processes, workspace=self.workspace, verbose=True)
-        except BrokenProcessPool:
-            print('Wobbly stitching canceled')
+                                          processes=n_processes, cancel_token=self.cancel_token, verbose=True)
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool('wobbly placement', error)
             return
         self.update_watcher_main_progress()
 
@@ -588,9 +590,9 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             stitching_wobbly.stitch_layout(layout,
                                            sink=str(self.get_path('stitched', channel=channel)),
                                            method='interpolation',
-                                           processes=n_processes, workspace=self.workspace, verbose=True)
-        except BrokenProcessPool:
-            print('Wobbly stitching canceled')
+                                           processes=n_processes, cancel_token=self.cancel_token, verbose=True)
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool('stitching', error)
             return
 
         self.update_watcher_main_progress()
@@ -639,7 +641,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         titles = []
         for c in channels:
             asset = self.get('stitched', channel=c)
-            if asset.exists:
+            if asset.exists():
                 paths.append(asset.path)
                 titles.append(f'{c.title()} stitched')
             else:
@@ -683,12 +685,13 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         overlaps = self._get_overlaps(channel)
         output_shape = self._compute_stitched_shape_from_overlaps(overlaps, asset.tile_grid_shape, tile_shape)
         layers = [np.zeros(output_shape, dtype=int), np.zeros(output_shape, dtype=int)]
-        if self.sample_manager.has_npy:
+        has_npy = self.sample_manager.has_npy(channel)
+        if has_npy:
             files = asset.variant(extension='.npy').file_list
         else:
             files = asset.file_list
         for tile_path, index in zip(files, tile_grid_indices):
-            tile = self.__read_tile_middle_plane(tile_path, middle_z)
+            tile = self.__read_tile_middle_plane(tile_path, middle_z, use_npy=has_npy)
 
             starts = {ax: index[ax] * tile_shape[ax] - index[ax] * overlaps[ax] for ax in 'XY'}
             ends = {ax: starts[ax] + tile_shape[ax] for ax in starts.keys()}
@@ -702,8 +705,8 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
             output_image = output_image.clip(0, 255).astype(np.uint8)
         return output_image
 
-    def __read_tile_middle_plane(self, tile_path, middle_z):
-        if self.sample_manager.has_npy:  # use memmap
+    def __read_tile_middle_plane(self, tile_path, middle_z, *, use_npy):
+        if use_npy:  # use memmap
             tile = clearmap_io.buffer(tile_path)[:, :, middle_z]
         else:
             tile = io_ops.read(tile_path)[:, :, middle_z]

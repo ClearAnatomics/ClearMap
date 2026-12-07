@@ -90,10 +90,8 @@ Typical advanced-user pattern::
     detector.filter_cells()
     detector.atlas_align()
 """
-import sys
 import warnings
 from abc import ABC, abstractmethod
-from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from types import MappingProxyType
 from typing import Mapping, Any, Optional, Final, Callable, TYPE_CHECKING, Sequence, ClassVar, Iterable
@@ -105,9 +103,11 @@ from ClearMap.config.compound_keys import (CompoundKey, compound_channel_key, co
                                            compound_is_oriented)
 from ClearMap.Utils.event_bus import BusSubscriberMixin
 from ClearMap.Utils.exceptions import (ClearMapRuntimeError, ClearMapValueError, ClearMapConfigError,
-                                       ClearMapNotImplementedError, MissingChannelError, MissingRequirementException)
+                                       ClearMapNotImplementedError, MissingChannelError, MissingRequirementException,
+                                       WorkerProcessDiedError)
+from ClearMap.Utils.exceptions import CanceledProcessing  # noqa: F401  Moved to exceptions, still imported from here
 from ClearMap.Utils.progress import ProgressWatcherBase
-from ClearMap.Utils.utilities import handle_deprecated_args, infer_origin_from_caller
+from ClearMap.Utils.utilities import CancelToken, handle_deprecated_args, infer_origin_from_caller
 from ClearMap.config.config_adjusters.dict_ops import deep_freeze
 
 if TYPE_CHECKING:    # WARNING: some circular imports below, use only for type checking with quotes
@@ -311,7 +311,7 @@ class ProcessorSteps(ABC):
         bool
             ``True`` if the corresponding asset exists.
         """
-        return self.asset_from_step_name(step_name).exists
+        return self.asset_from_step_name(step_name).exists()
 
     def get_next_steps(self, step_name: str) -> list[str]:
         """
@@ -345,7 +345,7 @@ class ProcessorSteps(ABC):
         """
         for step_name in self.get_next_steps(target_step_name):
             asset = self.asset_from_step_name(step_name)
-            if asset.exists:
+            if asset.exists():
                 warnings.warn(f'WARNING: Removing downstream step {step_name!r}: {asset.path}')
                 asset.path.unlink(missing_ok=True)
 
@@ -375,7 +375,7 @@ class ProcessorSteps(ABC):
             step = self.steps[idx]
 
         asset = self.asset_from_step_name(step)
-        if asset.exists:
+        if asset.exists():
             return asset
 
         if not step_back:
@@ -384,7 +384,7 @@ class ProcessorSteps(ABC):
         # TODO: return how many before and step name
         for prev in reversed(self.steps[:idx]):
             candidate = self.asset_from_step_name(prev)
-            if candidate.exists:
+            if candidate.exists():
                 return candidate
 
         raise IndexError(f'No existing asset found at or before step {step!r}')
@@ -445,7 +445,7 @@ class OrchestratorBase(BusSubscriberMixin):
 
     @handle_deprecated_args(
         {'postfix': 'asset_sub_type',
-         'prefix': 'sample_id'}
+         'prefix': 'sample_id'}, since='3.0.0'
     )
     def get(self, asset_type, channel, asset_sub_type=None, **kwargs):   # channel and asset_sub_type defined for completion
         """
@@ -480,7 +480,8 @@ class OrchestratorBase(BusSubscriberMixin):
         asset = self.workspace.get(asset_type, channel=channel, asset_sub_type=asset_sub_type, **kwargs)
         return asset
 
-    def get_path(self, asset_type, channel, asset_sub_type=None, **kwargs):   # channel and asset_sub_type defined for completion
+    def get_path(self, asset_type, channel, asset_sub_type=None,  # channel and asset_sub_type defined for completion
+                 **kwargs) -> Path:
         """
        Shortcut that returns the filesystem path of a workspace asset.
 
@@ -595,8 +596,10 @@ class PipelineOrchestrator(OrchestratorBase):
     ----------
     cfg_coordinator: ConfigCoordinator
         The configuration coordinator to manage the configuration files.
+    cancel_token: CancelToken
+        Canceled by the Abort button; it stops the pools and programs the processor is running.
     stopped: bool
-        Flag to indicate if the process has been stopped.
+        Whether the processing was canceled, as recorded by cancel_token.
     progress_watcher: ProgressWatcherBase
         The progress watcher to monitor the progress of the processing (one that shows nothing until a display
         sets its own).
@@ -621,7 +624,7 @@ class PipelineOrchestrator(OrchestratorBase):
 
     def __init__(self, coordinator: "ConfigCoordinator"):
         super().__init__(coordinator)
-        self.stopped: bool = False
+        self.cancel_token = CancelToken()
         self.progress_watcher: ProgressWatcherBase = ProgressWatcherBase()
         self.sample_manager: Optional["SampleManager"] = None  # FIXME: ensure assigned
         self._setup_done: bool = False  # Whether setup() ran, see setup_complete
@@ -770,29 +773,51 @@ class PipelineOrchestrator(OrchestratorBase):
         if increment_main:
             self.update_watcher_main_progress()
 
+    @property
+    def stopped(self) -> bool:
+        """Whether the processing was canceled (the Abort button), as recorded by :attr:`cancel_token`"""
+        return self.cancel_token.canceled
+
+    @stopped.setter
+    def stopped(self, value: bool):
+        if value:
+            self.cancel_token.cancel()
+        else:
+            self.cancel_token.reset()
+
     def stop_process(self):  # REFACTOR: put in parent class ??
         """
-        Request cancellation of the current processing step.
-
-        Sets :attr:`stopped` to ``True`` and attempts to shut down any running
-        executor or subprocess attached to the workspace.  Raises
-        :exc:`CanceledProcessing` when a subprocess is terminated.
+        Cancel the current processing (the Abort button): :attr:`cancel_token` stops the pool or program running,
+        without waiting for it, and the steps guarded by :func:`~ClearMap.Utils.utilities.check_stopped` return.
+        The running step then raises :exc:`CanceledProcessing`, in its own thread.
         """
+        print('Canceling process')
+        self.stopped = True  # Cancels the token
 
-        self.stopped = True
-        if executor := getattr(self.workspace, 'executor', None):
-            if sys.version_info[:2] >= (3, 9):
-                print('Canceling process')
-                executor.shutdown(cancel_futures=True)  # The new clean version
-            else:
-                executor.immediate_shutdown()  # Dirty but we have no choice in python < 3.9
-            self.workspace.executor = None
-            # raise BrokenProcessPool
-        elif process := getattr(self.workspace, 'process', None):
-            process.terminate()
-            # self.workspace.process.wait()
-            self.workspace.process = None
-            raise CanceledProcessing
+    def _stop_after_broken_pool(self, step, error):
+        """
+        Tell a canceled step from a crashed one, once its process pool broke. The Abort button (stop_process) sets
+        stopped and shuts the pool down: a cancel. Otherwise a worker died (e.g. killed for lack of memory), and the
+        steps after it must not run on its incomplete result (#P0016: the wobbly placement of the stitching ran on a
+        layout which was not aligned, and failed with "could not broadcast").
+
+        Arguments
+        ---------
+        step : str
+            The step whose pool broke, as the message names it (e.g. 'wobbly alignment').
+        error : BrokenProcessPool
+            The error of the pool.
+
+        Raises
+        ------
+        WorkerProcessDiedError
+            If the step was not canceled.
+        """
+        if not self.stopped:
+            raise WorkerProcessDiedError(f'The {step} stopped: one of its worker processes died, often for lack of '
+                                         f'memory. Lower the number of processes in the performance settings and '
+                                         f'run it again.') from error
+        print(f'{step[0].upper()}{step[1:]} canceled')
 
     def reset_stopped(self):
         """
@@ -1152,8 +1177,3 @@ class GroupOrchestratorBase:
              Must be implemented by concrete subclasses.
          """
         raise NotImplementedError
-
-
-
-class CanceledProcessing(BrokenProcessPool):  # TODO: better inheritance
-    pass

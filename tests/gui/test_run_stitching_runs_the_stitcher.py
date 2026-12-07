@@ -2,14 +2,14 @@
 The stitching tab runs StitchingProcessor.stitch in one progress dialog, sized with the steps of the channels set to
 run (it ran the steps of each channel itself, with a copy of the logic of the processor: the batch and the scripts
 differed).
-The tiles to convert have a dialog of their own, which opens only when some are to convert.
+The tiles to convert have a dialog of their own, which opens only when some are to convert: it converts only what
+the run requires (it converted every channel, forced).
 """
-import functools
-
 from ClearMap.Utils.exceptions import MissingRequirementException
 from ClearMap.gui.tabs import StitchingTab
 
 N_STEPS = 5
+CONVERSION_STEP = 'Converting tiles'
 
 
 class FakeStitcher:
@@ -23,6 +23,9 @@ class FakeStitcher:
 
     def should_convert_tiles(self, channel):
         return channel in self.channels_to_convert
+
+    def convert_tiles_required_to_stitch(self, channels):
+        pass
 
     def n_steps_to_run(self, channels):
         assert channels == ['main', 'derived']
@@ -55,21 +58,20 @@ class FakeMainWindow:
 class FakeStitchingTab:
     run_stitching = StitchingTab.run_stitching
 
-    def __init__(self, stitcher, error=None):
+    def __init__(self, stitcher, error=None, abort_the_conversion=False):
         self.worker = stitcher
         self.main_window = FakeMainWindow()
         self.error = error
+        self.abort_the_conversion = abort_the_conversion
         self.steps = []
-        self.n_conversions = 0
         self.n_plotable_updates = 0
 
     def wrap_step(self, task_name, func, **kwargs):
         self.steps.append((task_name, func, kwargs))
+        if task_name == CONVERSION_STEP and self.abort_the_conversion:
+            self.worker.stopped = True
         if self.error:
             raise self.error
-
-    def convert_tiles(self):
-        self.n_conversions += 1
 
     def update_plotable_channels(self):
         self.n_plotable_updates += 1
@@ -88,24 +90,27 @@ def test_the_whole_run_is_one_dialog_sized_with_the_steps_to_run():
     assert tab.n_plotable_updates == 1
 
 
+def _conversions(tab):
+    return [(func, kwargs['step_args']) for task_name, func, kwargs in tab.steps if task_name == CONVERSION_STEP]
+
+
 def test_the_tiles_are_converted_in_their_own_dialog_only_when_some_are_to_convert():
     tab = FakeStitchingTab(FakeStitcher())
     tab.run_stitching()
-    assert tab.n_conversions == 0
+    assert _conversions(tab) == []
 
-    tab = FakeStitchingTab(FakeStitcher(channels_to_convert=['derived']))
+    stitcher = FakeStitcher(channels_to_convert=['derived'])
+    tab = FakeStitchingTab(stitcher)
     tab.run_stitching()
-    assert tab.n_conversions == 1
+    assert _conversions(tab) == [(stitcher.convert_tiles_required_to_stitch, [['main', 'derived']])]
 
 
 def test_aborting_the_conversion_of_the_tiles_ends_the_run_before_the_stitching():
-    stitcher = FakeStitcher(channels_to_convert=['derived'])
-    tab = FakeStitchingTab(stitcher)
-    tab.convert_tiles = functools.partial(setattr, stitcher, 'stopped', True)
+    tab = FakeStitchingTab(FakeStitcher(channels_to_convert=['derived']), abort_the_conversion=True)
 
     tab.run_stitching()
 
-    assert tab.steps == []
+    assert [task_name for task_name, _, _ in tab.steps] == [CONVERSION_STEP]
 
 
 def test_missing_requirements_are_reported_and_the_dialog_is_closed():

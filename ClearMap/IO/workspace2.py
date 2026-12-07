@@ -96,7 +96,7 @@ from typing import List, Iterator, Sequence, Optional, Iterable
 import numpy as np
 
 from ClearMap.IO.assets_constants import (CONTENT_TYPE_TO_PIPELINE, CHANNELS_ASSETS_TYPES_CONFIG, RESOURCE_TYPE_TO_FOLDER,
-                                          PIPELINE_NAMES)
+                                          PIPELINE_NAMES, GLOBAL_ASSETS_TYPES_CONFIG)
 from ClearMap.IO.assets_specs import ChannelSpec, TypeSpec, StateManager, ChannelId
 from ClearMap.config.compound_keys import compound_channel_parts, channel_file_name_token
 from ClearMap.IO.workspace_asset import Asset, AssetCollection
@@ -125,7 +125,8 @@ def _build_asset_types(type_spec_dict: dict, resource_type_to_folder: dict) -> d
                             sub_folder=spec.get('sub_folder'),
                             compression_algorithms=spec.get('compression_algorithms'),
                             checksum_algorithm=spec.get('checksum_algorithm'),
-                            extensions=spec.get('extensions'))
+                            extensions=spec.get('extensions'),
+                            fixed_file_name=spec.get('fixed_file_name', False))
         assets_types_config[name] = instance
 
     subtypes = {}
@@ -180,6 +181,13 @@ class Workspace2:  # REFACTOR: subclass dict
         }
 
         self.status_manager = StateManager()
+        self.global_asset_types = _build_asset_types(deepcopy(GLOBAL_ASSETS_TYPES_CONFIG), self.resource_type_to_folder)
+        self._add_global_assets()
+
+    def _add_global_assets(self):
+        """The assets of the experiment folder, not of a channel (the log files), in the global collection (None)"""
+        for type_spec in self.global_asset_types.values():
+            self.create_asset(type_spec, channel_spec=None)
 
     def __str__(self):
         out = self.__class__.__name__
@@ -562,7 +570,7 @@ class Workspace2:  # REFACTOR: subclass dict
         # Now update mapping and rewire TypeSpecs to the workspace dict
         current.clear()
         current.update(desired)
-        for ts in self.asset_types.values():
+        for ts in [*self.asset_types.values(), *self.global_asset_types.values()]:
             # make sure all TypeSpecs point to the live mapping
             ts.resource_type_to_folder = current
 
@@ -919,7 +927,7 @@ class Workspace2:  # REFACTOR: subclass dict
                                          f'({matching_types}). Could not pick one.')
         return asset
 
-    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'})
+    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'}, since='3.0.0')
     def filename(self, asset_type, channel=None,
                  sample_id=None, asset_sub_type=None,
                  subdirectory=None, extension=None, version=None):
@@ -959,7 +967,7 @@ class Workspace2:  # REFACTOR: subclass dict
             asset.subdirectory = subdirectory
         return asset.path
 
-    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'})
+    @handle_deprecated_args({'prefix': 'sample_id', 'postfix': 'asset_sub_type'}, since='3.0.0')
     def source(self, asset_type, channel=None,
                  sample_id=None, asset_sub_type=None,
                  subdirectory=None, extension=None, version=None, **kwargs):
@@ -1010,6 +1018,8 @@ class Workspace2:  # REFACTOR: subclass dict
         warnings.warn(f'The load method is deprecated. Use Workspace2.from_yaml or Workspace2.from_dict instead.')
         d = np.load(file_path)[0]
         self.__dict__.update(d)
+        self.global_asset_types = _build_asset_types(deepcopy(GLOBAL_ASSETS_TYPES_CONFIG), self.resource_type_to_folder)
+        self._add_global_assets()  # Files saved before the global assets existed have none
 
     def save(self, file_path):
         """Saves the workspace configuration to disk"""
@@ -1042,10 +1052,10 @@ class Workspace2:  # REFACTOR: subclass dict
             out += f'  Channel: {channel}\n'
             for asset_type, asset in assets_collection.items():
                 asset.header = header
-                symbol = ok_symbol if asset.exists else n_ok_symbol
+                symbol = ok_symbol if asset.exists() else n_ok_symbol
                 out += f'    {symbol} {asset_type} ({asset.type_spec.resource_type}): '
                 try:
-                    if asset.exists:
+                    if asset.exists():
                         out += f'{asset}\n'
                     else:
                         out += f'{asset.base_name} (not found)\n'

@@ -78,7 +78,7 @@ from ClearMap.IO import source_initialization, io_ops
 ###############################################################################
 ### Default parameter
 ###############################################################################
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, sanitize_n_processes
+from ClearMap.Utils.utilities import handle_deprecated_args, run_in_processes, sanitize_n_processes
 
 default_size_max = None
 """Default maximal size of a block.
@@ -118,12 +118,13 @@ If this is None, a zero overlap will be used.
 ### Processing
 ###############################################################################
 
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def process(function, source, sink = None,
             axes = None, size_max = None, size_min = None, size_multiple_of = None, overlap = None,
             optimization = True, optimization_fix = 'all', neighbours = False,
             function_type = None, as_memory = False, return_result = False,
             return_blocks = False,
-            processes = None, verbose = False, workspace=None,
+            processes = None, verbose = False, cancel_token=None,
             **kwargs):
   """Create blocks and process a function on them in parallel.
   
@@ -244,21 +245,7 @@ def process(function, source, sink = None,
     #from bounded_pool_executor import BoundedProcessPoolExecutor
     #with BoundedProcessPoolExecutor(max_workers=processes) as executor:
     #   executor.map(function, source_blocks, sink_blocks)
-    with CancelableProcessPoolExecutor(max_workers=processes) as executor:
-      if workspace is not None:
-        workspace.executor = executor
-
-      jobs = list(zip(source_blocks, sink_blocks))
-
-      futures = [executor.submit(func, *args) for args in jobs]
-
-      result = []
-      for i, f in enumerate(futures):
-        r = f.result()
-        result.append(r)
-
-      if workspace is not None:
-        workspace.executor = None
+    result = run_in_processes(func, source_blocks, sink_blocks, processes=processes, cancel_token=cancel_token)
 
   if verbose:
     timer.print_elapsed_time(f"Processed {n_blocks:d} blocks with function {function.__name__!r}")

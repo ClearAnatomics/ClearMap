@@ -34,7 +34,8 @@ from ClearMap.ParallelProcessing.SharedMemoryManager import SharedMemmoryManager
 import ClearMap.Utils.Timer as tmr
 import ClearMap.Utils.tag_expression as te
 
-from ClearMap.Utils.utilities import CancelableProcessPoolExecutor, sanitize_n_processes
+from ClearMap.Utils.utilities import handle_deprecated_args, run_in_processes, sanitize_n_processes
+from ClearMap.Utils.exceptions import ClearMapValueError
 
 
 from ClearMap.Alignment.Stitching.layout_graph_utils import cluster_components
@@ -853,11 +854,12 @@ def verbose_has_flag(verbose, flag):
 
 
 #TODO: use global plane wise coordinates if subsampling !
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def align_layout(layout, axis_range=None, max_shifts=10, axis_mip=None,
                  stack_validation_params=None, validate=None, prepare='normalization',
                  slice_validation_params=None, validate_slice=None, prepare_slice=None,
                  find_shifts='minimization',
-                 verbose=False, processes=None, workspace= None):
+                 verbose=False, processes=None, cancel_token=None):
 
     if validate is not None:  # FIXME: handle_deprecated_parameters
         if not stack_validation_params:
@@ -893,13 +895,8 @@ def align_layout(layout, axis_range=None, max_shifts=10, axis_mip=None,
         results = [_align(a.pre, a.post) for a in alignments]
     else:
         layout.sources_as_virtual()
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_align, [a.pre for a in alignments], [a.post for a in alignments])
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
-        results = list(results)
+        results = run_in_processes(_align, [a.pre for a in alignments], [a.post for a in alignments],
+                                   processes=processes, cancel_token=cancel_token)
 
     for a,r in zip(layout.alignments, results):
         a.shifts = r[0]
@@ -1426,9 +1423,39 @@ def inspect_align_layout(alignment, verbose):
 ###############################################################################
 
 
+def check_displacements_fit_their_overlaps(layout):
+    """
+    Check that the wobbly displacements of each pair of tiles cover their overlap along the wobble axis, within the
+    layout: one per slice. They do once the layout is aligned (align_layout); a layout whose wobbly alignment did not
+    run or did not finish still has the displacements of the overlaps before the rigid alignment moved the tiles.
+
+    Arguments
+    ---------
+    layout : WobblyLayout
+        The layout to place.
+
+    Raises
+    ------
+    ClearMapValueError
+        If the displacements of a pair do not fit. The message names the two tiles and both lengths.
+    """
+    axis = layout.axis
+    n_slices = layout.extent[axis]
+    for alignment in layout.alignments:
+        lower, upper = alignment.lower_coordinate, alignment.upper_coordinate
+        n_displacements = len(alignment.displacements)
+        if n_displacements != upper - lower or lower < 0 or upper > n_slices:
+            raise ClearMapValueError(f'The wobbly displacements of the tiles {alignment.pre.tile_position} and '
+                                     f'{alignment.post.tile_position} do not fit their overlap along axis {axis}: '
+                                     f'{n_displacements} displacements for the slices {lower} to {upper} of a '
+                                     f'layout of {n_slices} slices. The wobbly alignment of this layout did not run '
+                                     f'or did not finish: align it (align_layout) before placing it.')
+
+
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
 def place_layout(layout, min_quality = None, method = 'optimization',
                  smooth = None, smooth_optimized = None, fix_isolated = True,
-                 lower_to_origin = True, processes = None, verbose = False, workspace=None):
+                 lower_to_origin = True, processes = None, verbose = False, cancel_token=None):
     """Place a layout with the WobblyAlignments."""
 
     #prepare methods dicts
@@ -1455,6 +1482,8 @@ def place_layout(layout, min_quality = None, method = 'optimization',
     alignment_pairs = np.array([(source_to_index[a.pre], source_to_index[a.post]) for a in alignments])
     n_alignments = len(alignment_pairs)
     ndim = len(positions[0])
+
+    check_displacements_fit_their_overlaps(layout)
 
     # displacements and qualities
     displacements = np.full((n_slices, n_alignments, ndim), np.nan)
@@ -1486,13 +1515,8 @@ def place_layout(layout, min_quality = None, method = 'optimization',
     if processes == 0:
         results = [_place(d,q,s) for d,q,s in zip(displacements, qualities, status)]
     else:
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_place, displacements, qualities, status)
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
-        results = list(results)
+        results = run_in_processes(_place, displacements, qualities, status, processes=processes,
+                                   cancel_token=cancel_token)
 
     positions_new = np.array([r[0] for r in results])
     components = [r[1] for r in results]
@@ -1516,7 +1540,7 @@ def place_layout(layout, min_quality = None, method = 'optimization',
         if verbose:
             print('Placement: optimizing wobbly positions!')
         positions_optimized = _optimize_slice_positions(positions_new, components, processes=processes,
-                                                        workspace=workspace, verbose=verbose)
+                                                        cancel_token=cancel_token, verbose=verbose)
     else:
         if verbose:
             print('Placement: combining wobbly positions!')
@@ -1660,7 +1684,7 @@ def _place_slice_component(positions, alignment_pairs, displacements, fixed = No
     positions[node_to_index] = positions_optimized
 
 
-def _optimize_slice_positions(positions, components, processes = None, workspace=None, verbose = False):
+def _optimize_slice_positions(positions, components, processes = None, cancel_token=None, verbose = False):
     """Helper to optimize the positions of the slices on top of each other"""
     processes = sanitize_n_processes(processes, can_run_in_calling_process=True)
 
@@ -1786,13 +1810,7 @@ def _optimize_slice_positions(positions, components, processes = None, workspace
         if processes > 1:
             M = [SharedMemmoryManager.insert(m) for m in M]
             X = [SharedMemmoryManager.insert(x) for x in X]
-            with CancelableProcessPoolExecutor(min(processes, ndim)) as executor:
-                shifts = executor.map(_optimize_shifts, M, X)
-                if workspace is not None:
-                    workspace.executor = executor
-            if workspace is not None:
-                workspace.executor = None
-            shifts = list(shifts)
+            shifts = run_in_processes(_optimize_shifts, M, X, processes=min(processes, ndim), cancel_token=cancel_token)
             shifts = np.array(shifts).T
         else:
             shifts = [np.linalg.lstsq(-M[e], X[e], rcond=None)[0] for e in range(ndim)]
@@ -2060,7 +2078,8 @@ def fix_isolated(self, exclude_borders=False):
 ###############################################################################
 
 
-def stitch_layout(layout, sink, method = 'interpolation', processes = None, verbose = True, workspace=None):
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
+def stitch_layout(layout, sink, method = 'interpolation', processes = None, verbose = True, cancel_token=None):
     """Stitches the wobbly sources in a wobbly layout.
 
     Arguments
@@ -2118,15 +2137,9 @@ def stitch_layout(layout, sink, method = 'interpolation', processes = None, verb
     else:
         #for l in layout_slices:
         #  l.sources_as_virtual();
-        with CancelableProcessPoolExecutor(processes) as executor:
-            results = executor.map(_stitch, layout_slices, range(n_slices))
-            if workspace is not None:
-                workspace.executor = executor
-        if workspace is not None:
-            workspace.executor = None
+        run_in_processes(_stitch, layout_slices, range(n_slices), processes=processes, cancel_token=cancel_token)
         if verbose:
             timer.print_elapsed_time('Stitching: parallel stitching wobbly layout done. Gathering results!')
-        _ = list(results)
 
     if verbose:
         timer.print_elapsed_time('Stitching: stitching wobbly layout done!')

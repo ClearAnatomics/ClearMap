@@ -44,11 +44,14 @@ def smi_query(var_name, units=False):
         If the driver and the library versions do not match (usually after a driver update, until a reboot).
     subprocess.CalledProcessError
         If ``nvidia-smi`` fails (e.g. there is no NVIDIA GPU).
+    subprocess.TimeoutExpired
+        If ``nvidia-smi`` does not answer within ``NVIDIA_SMI_TIMEOUT_S``.
     """
     output_format = 'noheader,csv'
     if not units:
         output_format += ',nounits'
-    output = subprocess.check_output([NVIDIA_SMI_EXECUTABLE, f'--query-gpu={var_name}', f'--format={output_format}'])
+    output = subprocess.check_output([NVIDIA_SMI_EXECUTABLE, f'--query-gpu={var_name}', f'--format={output_format}'],
+                                     timeout=NVIDIA_SMI_TIMEOUT_S)
     if "Failed to initialize NVML: Driver/library version mismatch" in output.decode('ascii'):
         raise SmiError(output)
     return output
@@ -93,23 +96,27 @@ def gpu_util():
     return int(gpu_percent)
 
 
-def gpu_params(dest_file_path):  # Uses 1 query instead of 3 because too time-consuming
+def gpu_usage():
     """
-    Write the used memory, total memory and utilisation of the GPU to a file, without waiting for ``nvidia-smi``.
+    The utilisation of the GPU and the share of its video memory in use.
 
-    The three values come from a single query (instead of one per value, as the functions above do) because each
-    call to ``nvidia-smi`` is slow. The command runs in the background: the file is written once it finishes, and
-    a failure of ``nvidia-smi`` is not reported.
+    Both come from a single query (instead of one per value, as the functions above do) because each call to
+    ``nvidia-smi`` is slow.
 
-    Parameters
-    ----------
-    dest_file_path : str | Path
-        The file to write to: one line ``used (MiB), total (MiB), utilisation (%)`` per GPU, without units.
+    Returns
+    -------
+    tuple[int, int]
+        The utilisation (see :func:`gpu_util`) and the used video memory as a percentage of the total memory.
+        Assumes a single GPU: the values of the first one.
+
+    Raises
+    ------
+    SmiError, subprocess.CalledProcessError, subprocess.TimeoutExpired
+        As :func:`smi_query`.
     """
-    cmd = [NVIDIA_SMI_EXECUTABLE, '--query-gpu=memory.used,memory.total,utilization.gpu',
-           '--format=noheader,csv,nounits']
-    with open(dest_file_path, 'w') as dest_file:  # The child keeps its own copy of the handle
-        subprocess.Popen(cmd, stdout=dest_file)
+    first_gpu_line = smi_query('memory.used,memory.total,utilization.gpu').decode('ascii').splitlines()[0]
+    memory_used, memory_total, gpu_percent = (float(value) for value in first_gpu_line.split(','))
+    return int(gpu_percent), int(memory_used / memory_total * 100)
 
 
 def clear_cuda_cache():

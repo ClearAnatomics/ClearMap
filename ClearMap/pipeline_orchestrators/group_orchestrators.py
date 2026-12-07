@@ -85,7 +85,7 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
             channel = CompoundKey.from_string(channel).as_tuple()
 
         asset = sm.get(self._points_asset_type(), channel=channel)
-        if not asset.exists:
+        if not asset.exists():
             raise FileNotFoundError(f'No {self._points_asset_type()} for {channel=} in {sample_dir}')
         df = pd.read_feather(asset.path)
         self._ensure_registered(df, channel)
@@ -116,7 +116,7 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
 
     def _density_array(self, sample_dir: Path, channel: str, suffix: str) -> np.ndarray:
         asset = self._density_asset(sample_dir, channel, suffix)
-        if not asset.exists:
+        if not asset.exists():
             raise FileNotFoundError(f'No density for {channel=}, {suffix=} in {sample_dir}')
         return asset.read()
 
@@ -129,7 +129,7 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
     def _cells_df(self, sample_dir: Path, channel: str) -> pd.DataFrame:
         sm = self.get_sample_manager_for(sample_dir)
         asset = sm.get('cells', channel=channel)
-        if not asset.exists:
+        if not asset.exists():
             raise FileNotFoundError(f'No cells for {channel=} in {sample_dir}')
         return pd.read_feather(asset.path)
 
@@ -287,13 +287,13 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
             if ch in vasc_channels:  # Only analysed through their compound channel, whose density is the one made
                 continue
             asset = self._density(sample_mgr, ch, density_suffix, pipeline=self.pipeline, default=None)
-            if asset is not None and asset.exists:
+            if asset is not None and asset.exists():
                 channels.append(ch)
 
         if vasc_channels:
             compound = register_compound_channel(sample_mgr, 'TubeMap', vasc_channels)  # its workspace id
             asset = self._density(sample_mgr, compound, density_suffix, pipeline='TubeMap', default=None)
-            if asset is not None and asset.exists:
+            if asset is not None and asset.exists():
                 channels.append(compound)
 
         return channels
@@ -446,7 +446,7 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
         paths, titles = [], []
         for folder in group_folders:
             asset = self._density_asset(folder, channel, suffix=density_suffix or None)
-            if not asset.exists:
+            if not asset.exists():
                 raise MissingRequirementException(f'No density map for {channel=}, suffix "{density_suffix}" '
                                                   f'in {folder}: {asset.path} does not exist.')
             paths.append(asset.path)

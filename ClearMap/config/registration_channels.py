@@ -11,10 +11,12 @@ The results of a registration are in the folder ``<moving>_to_<fixed>``.
 """
 from __future__ import annotations
 
+import warnings
 from typing import Iterable, Mapping, NamedTuple
 
 from ClearMap.IO.assets_constants import COMPOUND_REPRESENTATIVE_DATA_TYPES, CONTENT_TYPE_TO_PIPELINE
-from ClearMap.Utils.exceptions import ChannelsNotPixelAlignedError, ClearMapConfigError, MissingRequirementException
+from ClearMap.Utils.exceptions import (ChannelsNotPixelAlignedError, ClearMapConfigError, MissingRequirementException,
+                                       ReferenceNotAutofluorescenceWarning)
 
 ATLAS = 'atlas'  # align_with / moving_channel of the atlas: a partner which is not a channel of the sample
 ALIGN_WITH_NOTHING = None  # align_with of a channel which is explicitly not registered
@@ -310,11 +312,65 @@ def checked_reference_channel(registration_config: Mapping, reference_channel: s
     if reference_channel is NO_REFERENCE:
         raise MissingRequirementException(f'There is no reference channel (reference_channel: None): no channel '
                                           f'is aligned with the atlas. Choose one to use the atlas.')
-    align_with = registration_config['channels'].get(reference_channel, {}).get('align_with')
-    if align_with != ATLAS:
-        raise MissingRequirementException(f'The reference channel {reference_channel!r} must be aligned with the atlas '
-                                          f'(its align_with is {align_with!r}).')
+    check_reference_selected_as_aligned_with_the_atlas(registration_config, reference_channel)
     return reference_channel
+
+
+def check_reference_selected_as_aligned_with_the_atlas(registration_config: Mapping, reference_channel: str | None) -> None:
+    """
+    Check that the reference channel, when it is a channel, is aligned with the atlas: the reference channel and
+    the align_with of the channels are two settings, and they can disagree (e.g. a reference channel chosen, then the
+    partners set by hand). An undecided or no reference passes (see checked_reference_channel for the atlas side).
+
+    Raises
+    ------
+    MissingRequirementException
+        If the reference channel is aligned with something else. The message names both settings.
+    """
+    if reference_channel in (REFERENCE_UNDECIDED, NO_REFERENCE):
+        return
+    channels = registration_config['channels']
+    align_with = channels.get(reference_channel, {}).get('align_with')
+    if align_with == ATLAS:
+        return
+    aligned_with_the_atlas = [channel for channel, channel_config in channels.items()
+                              if (channel_config or {}).get('align_with') == ATLAS]
+    if aligned_with_the_atlas:
+        suggested_action = (f'The channel aligned with the atlas is {", ".join(map(repr, aligned_with_the_atlas))}: '
+                            f'choose it as the reference channel, or align {reference_channel!r} with the atlas')
+    else:
+        suggested_action = f'No channel is aligned with the atlas: align {reference_channel!r} with it'
+    raise MissingRequirementException(f'The reference channel {reference_channel!r} must be aligned with the atlas, '
+                                      f'but its align_with is {align_with!r} '
+                                      f'(reference_channel: {reference_channel!r}, '
+                                      f'{reference_channel}.align_with: {align_with!r}). '
+                                      f'{suggested_action}, in the registration settings.')
+
+
+def warn_if_the_reference_is_not_the_autofluorescence_channel(reference_channel: str | None,
+                                                            data_types: Mapping[str, str | None]) -> None:
+    """
+    Warn when the reference channel is a channel, the sample has an autofluorescence channel, and the reference is not
+    it (e.g. reference 'fos' of data type nuclei, 'auto' of data type autofluorescence, #P0017). Allowed, so a warning:
+    another channel may be aligned with the atlas on purpose (e.g. dapi), see default_reference_channel.
+
+    Parameters
+    ----------
+    reference_channel : str or None
+        The reference channel setting (see reference_channel_setting).
+    data_types : Mapping[str, str | None]
+        The data type of each channel of the sample.
+    """
+    if reference_channel in (REFERENCE_UNDECIDED, NO_REFERENCE):
+        return
+    autofluorescence_channels = [channel for channel, data_type in data_types.items()
+                                 if data_type == REFERENCE_DATA_TYPE]
+    if autofluorescence_channels and reference_channel not in autofluorescence_channels:
+        warnings.warn(ReferenceNotAutofluorescenceWarning(
+            f'The reference channel {reference_channel!r} (data type {data_types.get(reference_channel)!r}) is aligned '
+            f'with the atlas, while {", ".join(map(repr, autofluorescence_channels))} is of data type '
+            f'{REFERENCE_DATA_TYPE}. If this is not intended, choose {autofluorescence_channels[0]!r} as the reference '
+            f'channel in the registration settings.'))
 
 
 def default_registration_partners_and_directions(

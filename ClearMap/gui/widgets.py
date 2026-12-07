@@ -32,14 +32,13 @@ throughout the ClearMap graphical interface, including:
 """
 import os
 import re
-import tempfile
 import functools
 from math import floor
 import getpass
 
 import json
 from ast import literal_eval
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import permutations
 from multiprocessing.pool import ThreadPool
@@ -71,7 +70,7 @@ from ClearMap.config.channel import ChannelId
 from ClearMap.config.compound_keys import compound_channel_parts
 from ClearMap.Utils.exceptions import ClearMapValueError
 from ClearMap.Utils.utilities import bytes_to_human, trim_or_pad, available_cpu_count, sanitize_n_processes
-from ClearMap.Utils.nvidia_utils import gpu_params
+from ClearMap.Utils.nvidia_utils import gpu_usage
 from ClearMap.Visualization import Plot3d as plot_3d
 from ClearMap.Visualization.Qt.widgets import Scatter3D
 from ClearMap.config.atlas import STRUCTURE_TREE_NAMES_MAP
@@ -790,7 +789,7 @@ class ManageAssetsWidget(WizardWidget):
                 txt += f'File: \n'
                 txt += f'    format: {asset.type_spec._file_format_category}\n'
                 txt += f'    path: {asset.path}\n'
-                if not asset.is_folder and asset.exists:
+                if not asset.is_folder and asset.exists():
                     txt += f'    size: {bytes_to_human(asset.size)}\n'
                     txt += f'    extensions found: {asset.existing_extension}\n'
                 if asset.compressed_path.exists():
@@ -845,7 +844,7 @@ class ManageAssetsWidget(WizardWidget):
                                 self.sample_manager.workspace.asset_collections[channel].items()})
 
         if self.dlg.existingOnlyCheckBox.isChecked():
-            self.assets = {k: asset for k, asset in self.assets.items() if asset.exists}
+            self.assets = {k: asset for k, asset in self.assets.items() if asset.exists()}
 
         if self.dlg.fileFormatCategoryComboBox.currentText() != 'Any':
             selected_format = self.dlg.fileFormatCategoryComboBox.currentText()
@@ -862,7 +861,7 @@ class ManageAssetsWidget(WizardWidget):
 
         if size_max != 0:
             self.assets = {k: asset for k, asset in self.assets.items() if
-                           asset.exists and
+                           asset.exists() and
                            (size_min == 0 or asset.size >= size_min) and
                            (size_max == 0 or asset.size <= size_max)}
 
@@ -1737,6 +1736,8 @@ class PerfMonitor(QWidget):
     gpu_vals_changed = QtCore.pyqtSignal(int, int)
     # Internal: a CPU sample taken in the sampler thread, delivered (queued) to the main thread
     _cpu_sampled = QtCore.pyqtSignal(int, int, int)
+    # Internal: a GPU sample taken in its sampler thread, delivered (queued) to the main thread
+    _gpu_sampled = QtCore.pyqtSignal(int, int)
 
     def __init__(self, parent, fast_period, slow_period, *args, **kwargs):
         super().__init__(parent, *args, **kwargs)
@@ -1758,16 +1759,17 @@ class PerfMonitor(QWidget):
             self.slow_timer.setInterval(self.slow_period)
             self.slow_timer.timeout.connect(self.update_gpu_values)
 
-        self.gpu_proc_file_path = tempfile.mkstemp(suffix='_clearmap_gpu.proc')[-1]
-        self.cpu_proc_file_path = tempfile.mkstemp(suffix='_clearmap_cpu.proc')[-1]
-        self.file_watcher = QtCore.QFileSystemWatcher([self.gpu_proc_file_path, self.cpu_proc_file_path])
-        self.file_watcher.fileChanged.connect(self.handle_proc_changed)
-        self.pool = ProcessPoolExecutor(max_workers=1)
-
         # psutil.process_iter() takes ~0.2 s: sample in a background thread, never on the main thread
         self._cpu_sampler = ThreadPoolExecutor(max_workers=1, thread_name_prefix='perf_monitor_cpu')
         self._cpu_sample_pending = False
         self._cpu_sampled.connect(self._apply_cpu_values, type=Qt.QueuedConnection)
+
+        # nvidia-smi takes up to seconds: sample in a thread too. Not in a process, which a Ctrl+C or the OOM killer
+        # breaks for good, and no file to hand the values over, which stayed in the temporary folder
+        self._gpu_sampler = ThreadPoolExecutor(max_workers=1, thread_name_prefix='perf_monitor_gpu')
+        self._gpu_sample_pending = False
+        self._last_gpu_error = None
+        self._gpu_sampled.connect(self._apply_gpu_values, type=Qt.QueuedConnection)
 
     def start(self):
         self.fast_timer.start()
@@ -1835,33 +1837,35 @@ class PerfMonitor(QWidget):
             self.cpu_vals_changed.emit(self.percent_cpu, self.percent_thread, self.percent_ram)
 
     def update_gpu_values(self):
-        self.pool.submit(gpu_params, self.gpu_proc_file_path)  # We don't care if exception are raised here
+        """
+        Timer slot (main thread): request a GPU sample and return immediately.
+        The values are applied by _apply_gpu_values when the sample is ready.
+        A tick is skipped while the previous sample is still running.
+        """
+        if self._gpu_sample_pending:
+            return
+        self._gpu_sample_pending = True
+        self._gpu_sampler.submit(gpu_usage).add_done_callback(self._on_gpu_sample_done)
 
-    def handle_proc_changed(self, file_path):
-        if file_path == self.gpu_proc_file_path:
-            self.handle_gpu_vals_updated()
-        elif file_path == self.cpu_proc_file_path:
-            self.handle_cpu_vals_updated()
-
-    def handle_gpu_vals_updated(self):
+    def _on_gpu_sample_done(self, future):
+        """Runs in the sampler thread: hand the values over to the main thread."""
         try:
-            with open(self.gpu_proc_file_path, 'r') as proc_file:
-                line = proc_file.read().strip()
-                if not line:
-                    return
-                elems = line.split(',')
-                if len(elems) < 3:
-                    return
-                mem_used, mem_total, gpu_percent = [s.strip() for s in elems][:3]  # cap to first 3
-                percent_v_ram = int((float(mem_used) / float(mem_total)) * 100)
-                percent_gpu = int(gpu_percent)
-            if percent_gpu != self.percent_gpu or percent_v_ram != self.percent_v_ram:
-                self.percent_gpu = percent_gpu
-                self.percent_v_ram = percent_v_ram
-                self.gpu_vals_changed.emit(self.percent_gpu, self.percent_v_ram)
-        except (ValueError, ZeroDivisionError) as err:
-            print(f'GPU monitor: {err}')
+            values = future.result()
+        except Exception as err:  # A failed sample must not stop the monitor
+            if str(err) != self._last_gpu_error:  # Once, not at each tick
+                print(f'GPU monitor: {err}')
+                self._last_gpu_error = str(err)
+            self._gpu_sample_pending = False
+            return
+        self._gpu_sampled.emit(*values)
 
+    def _apply_gpu_values(self, percent_gpu: int, percent_v_ram: int):
+        """Main thread."""
+        self._gpu_sample_pending = False
+        if percent_gpu != self.percent_gpu or percent_v_ram != self.percent_v_ram:
+            self.percent_gpu = percent_gpu
+            self.percent_v_ram = percent_v_ram
+            self.gpu_vals_changed.emit(self.percent_gpu, self.percent_v_ram)
 
 #: The Qt property of a channel page which holds the text of its ChannelPageId. Qt has no id for a tab: the page is it.
 CHANNEL_PAGE_ID_PROPERTY = 'channel_page_id'

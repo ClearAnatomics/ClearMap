@@ -117,6 +117,7 @@ import ClearMap.Analysis.Measurements.Voxelization as voxelization
 from ClearMap.Analysis.graphs import graph_processing
 from ClearMap.Analysis.graphs.graph_filters import GraphFilter, combine_filters, combined_filters_name
 from ClearMap.Analysis.graphs.graph_weights import GraphWeight
+from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 from ClearMap.IO.assets_specs import weighted_sub_type
 
 from ClearMap.Utils.events import WorkspaceChannelsUpdated
@@ -302,7 +303,7 @@ class BinaryVesselProcessorSteps(ProcessorSteps):
                 return stored
             try:
                 asset = self.get_asset(prev_asset)
-                if asset.exists:
+                if asset.exists():
                     return asset.path
             except (KeyError, AttributeError, FileNotFoundError,
                     AssetNotFoundError, ClearMapAssetError):  # For skipped steps
@@ -322,7 +323,7 @@ class BinaryVesselProcessorSteps(ProcessorSteps):
                 return stored
             try:
                 asset = self.get_asset(step)
-                if asset.exists:
+                if asset.exists():
                     return asset.path
             except (IndexError, KeyError, AttributeError, FileNotFoundError):
                 continue
@@ -496,7 +497,7 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
 
     def __get_n_blocks(self, channel):
         # TODO: use actual processing params to get real n blocks
-        dim_size = self.get('stitched', channel=channel).shape()[2]
+        dim_size = self.sample_manager.stitched_shape(channel)[2]  # Smoothing and filling do not need the image itself
         blk_size = vasculature.default_binarization_processing_parameter['size_max']
         overlap = vasculature.default_binarization_processing_parameter['overlap']
         n_blocks = int(np.ceil((dim_size - blk_size) / (blk_size - overlap) + 1))
@@ -526,6 +527,8 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
 
         return wrapper
 
+    # Before setup_channel_operation, which reads its shape
+    @requires_assets([RequiredAsset('stitched', channel_argument='channel')])
     @setup_channel_operation
     def binarize_channel(self, channel):
         self._binarize(channel)  # TODO: update watcher
@@ -737,7 +740,7 @@ class BinaryVesselProcessor(TubeMapOrchestrator):
         images = [self.steps[channels[i]].get_asset(steps[i], step_back=True) for i in range(len(steps))]
         images = [img.path for img in images]
         for img in images:
-            if not img.exists:
+            if not img.exists():
                 raise MissingRequirementException(f'File {img} not found')
         titles = [os.path.basename(img) for img in images]
         if not side_by_side:  # overlay
@@ -951,21 +954,6 @@ class VesselGraphProcessor(TubeMapOrchestrator):
 
         return decorator
 
-    @staticmethod
-    def requires_binary(asset_sub_type):
-        def decorator(operation):
-            @functools.wraps(operation)
-            def wrapper(self, *args, **kwargs):
-                try:
-                    self.get('binary', channel=self.compound_channel, asset_sub_type=asset_sub_type)
-                except FileNotFoundError:
-                    raise MissingRequirementException(f"Binary asset '{asset_sub_type}' is missing.")
-                return operation(self, *args, **kwargs)
-
-            return wrapper
-
-        return decorator
-
     # ################################ perf config accessor #####################################
 
     @property
@@ -991,6 +979,8 @@ class VesselGraphProcessor(TubeMapOrchestrator):
         self.reduce_graph()
         self.register()
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='arteries_channel', skip_without_channel=True),
+                      RequiredAsset('stitched', channel_attribute='veins_channel', skip_without_channel=True)])
     @reload_processing_config
     def skeletonize_and_build_graph(self, graph_cfg=None, binary_processor=None):
         self.skeletonize(binary_processor)  # WARNING: main thread (prange)
@@ -1016,36 +1006,43 @@ class VesselGraphProcessor(TubeMapOrchestrator):
         if graph_cfg['transform'] or graph_cfg['annotate']:
             self.__register()
 
-    @requires_binary('final')
     def skeletonize(self, binary_processor=None):
         if self.config['graph_construction']['skeletonize']:
+            binary = self._binary_of_the_graph(binary_processor)  # Before the progress bar: a missing binary stops here
             n_blocks = 100  # TODO: TBD
             self.prepare_watcher_for_substep(n_blocks, self.skel_re, f'Skeletonization', True)
-            if len(self.compound_channel) == 1:
-                binary = binary_processor.steps[self.compound_channel[0]].get_last_output()  # The single part
-            else:
-                for sfx in ('final', 'combined'):
-                    binary_asset = self.get('binary', channel=self.compound_channel,
-                                            asset_sub_type=sfx)  # WARNING final changed to deep filled
-                    if binary_asset.exists:
-                        binary = binary_asset.path
-                        break
-
             skeletonization.skeletonize(binary, sink=self.get_path('skeleton', channel=self.compound_channel),  # WARNING: prange
                                         delete_border=True, n_processes=self._n_processes('skeletonize'), verbose=True)
 
-    def _measure_radii(self, binary_processor=None):  # FIXME: do on the clean graph to avoid measuring cliques ?
-        coordinates = self.graph_raw.vertex_coordinates()
+    def _binary_of_the_graph(self, binary_processor):
+        """
+        The binary mask the graph is built from: the last binary of a single channel, else the final mask of the
+        compound channel, or its combined mask when it was not post-processed.
 
+        Raises
+        ------
+        AssetNotFoundError
+            If the compound channel has neither: the binaries of its channels were not combined.
+        """
         if len(self.compound_channel) == 1:
-            source = binary_processor.steps[self.compound_channel[0]].get_last_output()  # The single part
+            return binary_processor.steps[self.compound_channel[0]].get_last_output()  # The single part
         else:
-            for sfx in ('final', 'combined'):
-                binary_asset = self.get('binary', channel=self.compound_channel,
-                                        asset_sub_type=sfx)  # WARNING final changed to deep filled
-                if binary_asset.exists:
-                    source = binary_asset.path
-                    break
+            binary_assets = [self.get('binary', channel=self.compound_channel, asset_sub_type=sub_type)
+                             for sub_type in ('final', 'combined')]  # WARNING final changed to deep filled
+            for binary_asset in binary_assets:
+                if binary_asset.exists():
+                    return binary_asset.path
+            missing_file_names = ' nor '.join(binary_asset.path.name for binary_asset in binary_assets)
+            raise AssetNotFoundError(
+                f'The graph of the channels {", ".join(self.compound_channel)} is built from their combined '
+                f'binary, but neither {missing_file_names} exists: combine the channels '
+                f'(Combining channels, in the vasculature tab) first.',
+                asset_path=str(binary_assets[0].path), asset_type='binary', asset_sub_type='final',
+                missing_step_name='Combining channels', required_by='graph construction')
+
+    def _measure_radii(self, binary_processor=None):  # FIXME: do on the clean graph to avoid measuring cliques ?
+        source = self._binary_of_the_graph(binary_processor)  # Before loading the graph: a missing binary stops here
+        coordinates = self.graph_raw.vertex_coordinates()
         spacing = np.array(self.sample_manager.get_channel_resolution(self.representative_channel)) # µm/vox, shape (3,)
 
         # Distances in all 3 directions
@@ -1589,7 +1586,7 @@ class VesselGraphProcessor(TubeMapOrchestrator):
         from ClearMap.Visualization.Qt import Plot3d as q_p3d
         filters, operators = self._with_degree_filter(None, vertex_degrees, filters, operators)
         density_asset = self.density_asset(weight, filters, operators)
-        if not density_asset.exists:
+        if not density_asset.exists():
             raise AssetNotFoundError(f'No density map {density_asset.path.name}: '
                                      f'run the voxelization with this weight and these filters first.',
                                      asset_path=str(density_asset.path), asset_type='density')

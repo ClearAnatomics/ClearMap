@@ -122,12 +122,17 @@ def test_aborting_any_step_stops_the_vasculature_pipeline_after_it(aborted_step)
     assert tab.calls == WHOLE_VASCULATURE_PIPELINE[:WHOLE_VASCULATURE_PIPELINE.index(aborted_step) + 1]
 
 
+class ExistingAsset:
+    def exists(self):
+        return True
+
+
 class ResamplingWorker(RecordingWorker):
     def reset_stopped(self):
         self.stopped = False
 
     def get(self, asset_type, channel):
-        return SimpleNamespace(exists=True)
+        return ExistingAsset()
 
     def resample_channel(self, channel, increment_main):
         self.run_step(f'resample {channel}')

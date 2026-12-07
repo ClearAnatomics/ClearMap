@@ -840,17 +840,17 @@ class PropertyAggregator:
         """
         self.chain_indices.append(np.asarray(indices, dtype=np.intp))
 
-        # if self.kind == 'edge':
-        edge_orders = self.edge_connectivity[indices]
-        sorted_vertices = np.sort(edge_orders, axis=1)
-        diffs       = edge_orders[:, 1] - edge_orders[:, 0]
-        first_sign  = np.sign(diffs[0])  # +, - (or 0 for self-loops)
-        need_flip   = np.sign(diffs) != first_sign
-        is_not_loop = np.all(sorted_vertices[0, :] != sorted_vertices[-1, :])
-        need_flip = need_flip & is_not_loop  # no flip for self-loops
-        if self.kind == 'edge'and len(need_flip) > 0:  # FIXME: dirty trick for edge/vertex geometry length (len()) mismatch
-            need_flip = np.hstack([need_flip, need_flip[-1]])  #  FIXME: could remove if split vertex/edge geometry
-        self.chain_edges_direction.append(need_flip)
+        if self.kind == 'edge':  # The directions of the edges of the chain, which only the edge geometry uses (apply)
+            edge_orders = self.edge_connectivity[indices]
+            sorted_vertices = np.sort(edge_orders, axis=1)
+            diffs       = edge_orders[:, 1] - edge_orders[:, 0]
+            first_sign  = np.sign(diffs[0])  # +, - (or 0 for self-loops)
+            need_flip   = np.sign(diffs) != first_sign
+            is_not_loop = np.all(sorted_vertices[0, :] != sorted_vertices[-1, :])
+            need_flip = need_flip & is_not_loop  # no flip for self-loops
+            if len(need_flip) > 0:  # FIXME: dirty trick for edge/vertex geometry length (len()) mismatch
+                need_flip = np.hstack([need_flip, need_flip[-1]])  #  FIXME: could remove if split vertex/edge geometry
+            self.chain_edges_direction.append(need_flip)
 
     def aggregate(self) -> None:
         """

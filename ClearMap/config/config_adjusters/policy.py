@@ -13,7 +13,7 @@ from copy import deepcopy
 from typing import Any, Optional, Iterable, Dict, Sequence, List, Set, Tuple
 
 from ClearMap.config.channel import is_reserved_channel_name
-from ClearMap.config.registration_channels import RegistrationState, registration_changes_to_follow_defaults
+from ClearMap.config.registration_channels import ATLAS, RegistrationState, registration_changes_to_follow_defaults
 from ClearMap.config.compound_keys import CompoundKey, compound_is_oriented
 
 from ClearMap.config.config_handler import ALTERNATIVES_REG
@@ -603,7 +603,27 @@ def update_unedited_registration_channels(view: ConfigView, ctx: AdjustmentConte
     now = RegistrationState(view['registration'], {channel: sm.data_type(channel) for channel in sm.channels})
     before = _registration_state_before_patch(ctx.view_before_patch, sm.renamed_channels or {})
     changes = registration_changes_to_follow_defaults(now, before)
+    for channel, channel_changes in changes.get('channels', {}).items():
+        channel_changes.update(_alignment_files_for_the_new_partner(now.config['channels'][channel],
+                                                                    new_align_with=channel_changes['align_with']))
     return {'registration': changes} if changes else {}
+
+
+def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with: str) -> dict:
+    """
+    The default files of a registration whose partner changes to or from the atlas, if it still has the default files
+    of its old partner (#P0027): the atlas needs the B-spline step, the others do not. Files set by hand stay.
+    """
+    was_aligned_with_atlas = channel_config['align_with'] == ATLAS
+    is_aligned_with_atlas = new_align_with == ATLAS
+    if was_aligned_with_atlas == is_aligned_with_atlas:
+        return {}
+    resolver = get_current_resolver()
+    old_default_files = resolver.registration_alignment_files(aligned_with_atlas=was_aligned_with_atlas)
+    old_files = {key: channel_config[key] for key in old_default_files}
+    if old_files != old_default_files:  # Set by hand
+        return {}
+    return resolver.registration_alignment_files(aligned_with_atlas=is_aligned_with_atlas)
 
 
 def _registration_state_before_patch(view_before_patch: Optional[ConfigView],
