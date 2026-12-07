@@ -480,7 +480,8 @@ class OrchestratorBase(BusSubscriberMixin):
         asset = self.workspace.get(asset_type, channel=channel, asset_sub_type=asset_sub_type, **kwargs)
         return asset
 
-    def get_path(self, asset_type, channel, asset_sub_type=None, **kwargs):   # channel and asset_sub_type defined for completion
+    def get_path(self, asset_type, channel, asset_sub_type=None,  # channel and asset_sub_type defined for completion
+                 **kwargs) -> Path:
         """
        Shortcut that returns the filesystem path of a workspace asset.
 

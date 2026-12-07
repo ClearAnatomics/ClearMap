@@ -498,7 +498,7 @@ class Asset:
             return self.base_name + self.best_extension
 
     @property
-    def path(self):
+    def path(self) -> Path:
         """
         Returns the path of the asset with the best extension (whether it exists or not).
 
@@ -874,7 +874,7 @@ class ExpressionAsset(Asset, ExpressionDataset):
             os.remove(f)
 
     @property
-    def file_list(self):
+    def file_list(self) -> list[str]:
         """
         The files that match the expression, listed on disk at each call (tiles can be added or deleted at any time).
 
