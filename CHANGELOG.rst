@@ -45,6 +45,7 @@ Bug fixes
 - Cluster: the job script activates ``ClearMap3.2`` by default.
 - The bug fixes of 3.1.4 (registration of channels aligned through a third channel, the upgrade of a 2.1 experiment,
   the paths to the external programs, empty fields and folder dialogs) are in 3.2.0 too.
+- The bug fixes of 3.1.5 (below), and its deprecation of reading ``Asset.exists`` without the call, are in 3.2.0 too.
 
 3.1.5
 -----
