@@ -13,6 +13,7 @@ __webpage__ = 'https://idisco.info'
 __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
 import contextlib
+import dis
 import inspect
 import os
 import platform
@@ -22,7 +23,7 @@ import threading
 import warnings
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from enum import IntEnum
+from enum import Enum, IntEnum
 import functools
 from typing import List
 
@@ -33,6 +34,8 @@ from ClearMap.Utils.exceptions import (CanceledProcessing, ClearMapDeprecationEr
 # The environment variables with which Slurm tells a job how many CPUs it may use (the cores of the node are not its own)
 CPU_LIMIT_ENV_VARS = ('SLURM_CPUS_PER_TASK', 'SLURM_CPUS_ON_NODE')
 PROCESSES_EXPECTED = 'None (all the CPUs), n, -n (all but n) or 0 (in the calling process)'
+# pytest rewrites an assert to store each value it may show in a variable of this prefix, not a valid Python name
+PYTEST_ASSERT_VARIABLE_PREFIX = '@py_assert'
 
 
 class ExitCode(IntEnum):
@@ -117,6 +120,121 @@ def handle_deprecated_args(deprecated_args_map, *, since, hard=False):
             return func(*args, **kwargs)
         return wrapper
     return decorator
+
+
+def property_turned_method(*, since, category=DeprecationWarning, hard=False):
+    """
+    Decorator of a method which was a property of the same name before ClearMap ``since``: ``obj.name()`` is the API,
+    and the old reads of ``obj.name`` keep their meaning until they are refused.
+
+    A read of ``obj.name`` followed by its call (``obj.name()``) gives the method. Any other read (``if obj.name:``,
+    ``obj.name == True``, ``obj.name is True``) gives the value, as the property did, with a warning of ``category``
+    naming the call to write. With ``hard``, such a read raises instead: as a plain method, it would be the bound
+    method, always true, and the mistake silent.
+
+    WARNING: CPython only. A call is recognised by the instruction which reads the attribute (see
+    :func:`_attribute_read`). A read not directly followed by its call (``getattr(obj, 'name')()``,
+    ``method = obj.name``) is a read without the call. In an assert rewritten by pytest, which stores the attribute
+    before it calls it or not, the read gives a value which answers both, without a warning, ``hard`` or not
+    (``assert obj.name()`` and ``assert obj.name`` pass or fail as they should, ``assert obj.name is True`` fails).
+
+    Parameters
+    ----------
+    since : str
+        The ClearMap version which made the property a method, named in the message.
+    category : type[Warning]
+        The warning of a read without the call: DeprecationWarning, shown for the code of scripts and tests, then
+        FutureWarning, shown to everyone, in the last release before ``hard``.
+    hard : bool
+        Refuse the reads without the call.
+
+    Raises
+    ------
+    ClearMapDeprecationError
+        With ``hard``, on a read without the call.
+    """
+    def decorator(func):
+        return _PropertyTurnedMethod(func, since=since, category=category, hard=hard)
+    return decorator
+
+
+class _PropertyTurnedMethod:
+    """The descriptor of :func:`property_turned_method`"""
+
+    def __init__(self, func, *, since, category, hard):
+        functools.update_wrapper(self, func)
+        self._func = func
+        self._since = since
+        self._category = category
+        self._hard = hard
+
+    def __get__(self, instance, owner=None):
+        if instance is None:
+            return self._func
+        bound_method = self._func.__get__(instance, owner)
+        caller = sys._getframe(1)
+        read = _attribute_read(caller.f_code, caller.f_lasti)
+        if read is _AttributeRead.TO_CALL:
+            return bound_method
+        elif read is _AttributeRead.IN_A_PYTEST_ASSERT:
+            return _ValueOrCall(bound_method)
+        else:
+            name = f'{type(instance).__name__}.{self._func.__name__}'
+            message = f'{name} is a method since ClearMap {self._since}: call it ({name}())'
+            if self._hard:
+                raise ClearMapDeprecationError(message)
+            warnings.warn(message, self._category, stacklevel=2)
+            return bound_method()
+
+
+class _AttributeRead(Enum):
+    TO_CALL = 'to call'  # obj.name()
+    IN_A_PYTEST_ASSERT = 'in a pytest assert'  # Stored by the assert, which calls it or not after
+    WITHOUT_CALL = 'without call'  # if obj.name:, obj.name == True, ...
+
+
+@functools.cache  # An instruction reads the same way each time it runs
+def _attribute_read(code, offset):
+    """
+    How the instruction at ``offset`` in ``code`` reads an attribute. The compiler marks the reads to call: LOAD_METHOD
+    up to Python 3.11; from 3.12, the lowest bit of the argument of LOAD_ATTR (LOAD_SUPER_ATTR for
+    ``super().name()``). pytest's rewritten asserts store the attribute at once in one of their variables.
+    """
+    instructions = list(dis.get_instructions(code))
+    index = next((index for index, instruction in enumerate(instructions) if instruction.offset == offset), None)
+    if index is None:
+        return _AttributeRead.WITHOUT_CALL
+    instruction = instructions[index]
+    if sys.version_info < (3, 12):
+        is_a_read_to_call = instruction.opname == 'LOAD_METHOD'
+    else:
+        is_a_read_to_call = instruction.opname in ('LOAD_ATTR', 'LOAD_SUPER_ATTR') and bool(instruction.arg & 1)
+    if is_a_read_to_call:
+        return _AttributeRead.TO_CALL
+    following = instructions[index + 1] if index + 1 < len(instructions) else None
+    if following is not None and following.opname.startswith('STORE_FAST'):
+        # From Python 3.13, STORE_FAST_LOAD_FAST and STORE_FAST_STORE_FAST name two variables, the stored one first
+        stored = following.argval[0] if isinstance(following.argval, tuple) else following.argval
+        if stored.startswith(PYTEST_ASSERT_VARIABLE_PREFIX):
+            return _AttributeRead.IN_A_PYTEST_ASSERT
+    return _AttributeRead.WITHOUT_CALL
+
+
+class _ValueOrCall(int):
+    """
+    The value of a property turned method, read by an assert rewritten by pytest: True or False as 1 or 0 (a bool
+    cannot be subclassed), and the method when called
+    """
+    def __new__(cls, bound_method):
+        value_or_call = super().__new__(cls, bool(bound_method()))
+        value_or_call._bound_method = bound_method
+        return value_or_call
+
+    def __call__(self):
+        return self._bound_method()
+
+    def __repr__(self):  # As pytest shows it in the message of a failed assert
+        return repr(bool(self))
 
 
 class CancelableProcessPoolExecutor(ProcessPoolExecutor):
