@@ -104,7 +104,7 @@ import ClearMap.ImageProcessing.Experts.Cells as cell_detection
 # noinspection PyPep8Naming
 import ClearMap.Analysis.Measurements.Voxelization as voxelization
 
-from ClearMap.Utils.exceptions import MissingRequirementException, MissingAssetError, AssetNotFoundError
+from ClearMap.Utils.exceptions import MissingRequirementException, AssetNotFoundError
 from ClearMap.Utils.utilities import sanitize_n_processes
 from ClearMap.IO.asset_requirements import requires_assets, RequiredAsset
 
@@ -164,7 +164,7 @@ class CellDetector(ChannelPipelineOrchestrator):
 
     @property
     def detected(self):
-        return self.get('cells', channel=self.channel, asset_sub_type='raw').exists
+        return self.get('cells', channel=self.channel, asset_sub_type='raw').exists()
 
     def post_process_cells(self):
         self.filter_cells()
@@ -224,7 +224,7 @@ class CellDetector(ChannelPipelineOrchestrator):
         self.update_watcher_main_progress()
         return coordinates, counts_asset.path
 
-    @requires_assets([RequiredAsset('density', asset_sub_type='counts')])
+    @requires_assets([RequiredAsset('density', asset_sub_type='counts', channel_attribute='channel')])
     def plot_voxelized_counts(self, arrange=True, parent=None):
         import ClearMap.Visualization.Plot3d as plot_3d
         scale = self.channel_cfg_view('registration')['resampled_resolution']
@@ -232,6 +232,7 @@ class CellDetector(ChannelPipelineOrchestrator):
                             scale=scale, title='Cell density (voxelized)', lut='flame',
                             arrange=arrange, parent=parent)
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
     def create_test_dataset(self, slicing, debug='debug'):
         previous_status = self.workspace.debug
         self.workspace.debug = debug
@@ -353,7 +354,15 @@ class CellDetector(ChannelPipelineOrchestrator):
 
     def run_cell_detection(self, tuning=False, save_maxima=False, save_shape=False, save_as_binary_mask=False):
         self.workspace.debug = tuning  # TODO: use context manager
+        try:
+            self._detect_cells(tuning=tuning, save_maxima=save_maxima, save_shape=save_shape,
+                               save_as_binary_mask=save_as_binary_mask)
+        finally:
+            self.workspace.debug = False
 
+    @requires_assets([RequiredAsset('stitched', channel_attribute='channel')])
+    def _detect_cells(self, *, tuning, save_maxima, save_shape, save_as_binary_mask):
+        """The cell detection of run_cell_detection, on the image of the status it set (the tuning subset if tuning)"""
         cell_detection_param = copy.deepcopy(cell_detection.default_cell_detection_parameter)
         cell_detection_param['illumination_correction'] = None  # WARNING: illumination or illumination_correction
         cell_detection_param['background_correction']['shape'] = self.config['detection']['background_correction']['diameter']
@@ -388,8 +397,6 @@ class CellDetector(ChannelPipelineOrchestrator):
 
         # TODO: round to processors
         stitched_asset = self.get('stitched', channel=self.channel)
-        if not stitched_asset.exists:
-            raise MissingAssetError(f'Stitched asset does not exist @ {stitched_asset.path}')
         n_steps = self._get_n_blocks(stitched_asset.shape()[2])
         self.prepare_watcher_for_substep(n_steps, self.cell_detection_re, 'Detecting cells')
         try:
@@ -398,15 +405,14 @@ class CellDetector(ChannelPipelineOrchestrator):
             cell_detection.detect_cells(self.get_path('stitched', channel=self.channel), dest_asset.path,
                                         cell_detection_parameter=cell_detection_param,
                                         processing_parameter=processing_parameter,
-                                        workspace=self.workspace)  # WARNING: prange inside multiprocess
+                                        cancel_token=self.cancel_token)  # WARNING: prange inside multiprocess
                                                                    #  (including array processing and devolve points for vox)
             if save_shape and save_as_binary_mask and shape_asset.dtype() != 'bool':
                 shape_asset.write(np.array(shape_asset.read().astype('bool')))
-        except BrokenProcessPool as err:
-            print(f'Cell detection canceled, see: {err}')
+        except BrokenProcessPool as error:
+            self._stop_after_broken_pool(f'cell detection of channel "{self.channel}"', error)
             return
         finally:
-            self.workspace.debug = False
             self.update_watcher_main_progress()
 
     def export_as_csv(self):
@@ -487,7 +493,7 @@ class CellDetector(ChannelPipelineOrchestrator):
                 return
 
         asset = self.get(**asset_properties)
-        requirements = [(asset, asset.exists), (self.df_path, self.df_path.exists())]  # asset.exists is a property
+        requirements = [(asset, asset.exists()), (self.df_path, self.df_path.exists())]
         if not all(ok for _, ok in requirements):
             raise MissingRequirementException(f'Cannot plot 3D scatter with atlas colors',
                                               missing_items=[r for r, ok in requirements if not ok],
@@ -548,7 +554,8 @@ class CellDetector(ChannelPipelineOrchestrator):
         else:
             return pd.DataFrame(np.load(df_path))
 
-    @requires_assets([RequiredAsset('cells', asset_sub_type='filtered'), RequiredAsset('stitched')])
+    @requires_assets([RequiredAsset('cells', asset_sub_type='filtered', channel_attribute='channel'),
+                      RequiredAsset('stitched', channel_attribute='channel')])
     def plot_filtered_cells(self, parent=None, smarties=False):
         import ClearMap.Visualization.Qt.Plot3d as qplot_3d
         from ClearMap.Visualization.Qt.widgets import Scatter3D
@@ -614,14 +621,14 @@ class CellDetector(ChannelPipelineOrchestrator):
         return plot_3d.plot(sources, title=titles, arrange=arrange, sync=sync, lut=luts, parent=parent)
 
     def get_n_detected_cells(self):
-        if self.get('cells', channel=self.channel, asset_sub_type='raw').exists:
+        if self.get('cells', channel=self.channel, asset_sub_type='raw').exists():
             _, coords = self.get_coords(coord_type='raw')
             return np.max(coords.shape)  # TODO: check dimension instead
         else:
             return 0
 
     def get_n_filtered_cells(self):
-        if self.get('cells', channel=self.channel, asset_sub_type='filtered').exists:
+        if self.get('cells', channel=self.channel, asset_sub_type='filtered').exists():
             _, coords = self.get_coords(coord_type='filtered')
             return np.max(coords.shape)  # TODO: check dimension instead
         else:

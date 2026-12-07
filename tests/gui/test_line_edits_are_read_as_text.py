@@ -2,18 +2,26 @@
 A line edit is read as the text typed in it, an empty field as the empty string. A field which holds something else
 (the list of the tile extensions) reads its text with the casts of its ParamLink.
 """
+import os
 from types import SimpleNamespace
 
 import pytest
+from PyQt5.QtWidgets import QApplication
 
 from ClearMap.gui import params_interfaces
 from ClearMap.gui.params import SharedSampleParams
 from ClearMap.gui.params_interfaces import QCheckBox, QLabel, QLineEdit
 
 
+@pytest.fixture(scope='session')
+def qt_application():
+    """PyQt refuses any Qt call (a signal, objectName) on a widget made without a QApplication"""
+    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')  # No display needed
+    return QApplication.instance() or QApplication([])
+
+
 class FakeTextWidget:
-    """The text of a line edit or a label of the sandbox (no Qt): the real getters and setters of the widget registry
-    apply to it"""
+    """The text of a line edit or a label, kept here: the real getters and setters of the widget registry apply to it"""
     def __init__(self, text=''):
         self._text = text
 
@@ -31,15 +39,20 @@ class FakeTextWidget:
 
 
 class FakeLineEdit(FakeTextWidget, QLineEdit):
-    pass
+    def __init__(self, text=''):
+        QLineEdit.__init__(self)  # Without it, PyQt refuses its signals and its other Qt methods
+        FakeTextWidget.__init__(self, text)
 
 
 class FakeLabel(FakeTextWidget, QLabel):
-    pass
+    def __init__(self, text=''):
+        QLabel.__init__(self)  # As for FakeLineEdit
+        FakeTextWidget.__init__(self, text)
 
 
 class FakeCheckBox(QCheckBox):
     def __init__(self):
+        super().__init__()  # As for FakeLineEdit
         self._checked = False
 
     def isChecked(self):
@@ -56,7 +69,7 @@ class FakeCheckBox(QCheckBox):
 
 
 @pytest.fixture
-def sample_params(monkeypatch):
+def sample_params(monkeypatch, qt_application):
     monkeypatch.setattr(params_interfaces, '_is_alive', lambda widget: widget is not None)
     tab = SimpleNamespace(sampleIdTxt=FakeLineEdit(), useIdAsPrefixCheckBox=FakeCheckBox(),
                           defaultTileExtensionLineEdit=FakeLineEdit(), srcFolderTxt=FakeLabel())

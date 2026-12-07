@@ -7,6 +7,8 @@ The tiles are stitched for real, only the graph library of the rigid alignment (
 orchestrators do not need) is replaced by plain Python: the layouts of a few tiles are small.
 """
 import collections
+import os
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,6 +17,8 @@ from scipy import ndimage
 
 from ClearMap.Alignment.Stitching import layout_graph_utils, stitching_rigid
 from ClearMap.Utils.exceptions import AssetNotFoundError, MissingRequirementException
+from ClearMap.Utils.progress import ProgressWatcherBase
+from ClearMap.gui.tabs import StitchingTab
 
 from .conftest import RAW_FOLDER_NAME
 
@@ -191,8 +195,8 @@ def test_a_skipped_wobbly_stitching_places_the_rigid_layout_and_stitches(stitchi
     _set_skip(experiment, wobbly=True)
 
     assert _stitch_and_count(stitching) == stitching.n_steps_to_run(['main', 'derived']) == 3
-    assert stitching.get('stitched', channel='main').exists
-    assert stitching.get('stitched', channel='derived').exists
+    assert stitching.get('stitched', channel='main').exists()
+    assert stitching.get('stitched', channel='derived').exists()
 
 
 def test_a_channel_with_an_existing_layout_only_stitches(stitching, experiment):
@@ -211,8 +215,8 @@ def _stitch_whole_run(worker) -> int:
 
 def test_stitch_runs_the_channels_set_to_run_with_the_steps_of_the_plan(stitching, experiment):
     assert _stitch_whole_run(stitching) == stitching.n_steps_to_run(['main', 'derived']) == 5
-    assert stitching.get('stitched', channel='main').exists
-    assert stitching.get('stitched', channel='derived').exists
+    assert stitching.get('stitched', channel='main').exists()
+    assert stitching.get('stitched', channel='derived').exists()
 
 
 def test_stitch_does_not_stitch_the_channels_which_are_not_set_to_run(stitching, experiment):
@@ -220,8 +224,8 @@ def test_stitch_does_not_stitch_the_channels_which_are_not_set_to_run(stitching,
 
     assert stitching.channels_to_stitch() == ['main']
     _stitch_whole_run(stitching)
-    assert stitching.get('stitched', channel='main').exists
-    assert not stitching.get('stitched', channel='derived').exists
+    assert stitching.get('stitched', channel='main').exists()
+    assert not stitching.get('stitched', channel='derived').exists()
 
 
 def test_stitch_reports_a_skipped_rigid_alignment_without_previous_result(stitching, experiment):
@@ -241,7 +245,7 @@ def test_stitch_converts_the_tiles_set_to_be_converted(stitching, experiment):
     assert not stitching.should_convert_tiles('main')
     assert stitching.sample_manager.has_npy('main')
     assert not stitching.sample_manager.has_npy('derived')
-    assert stitching.get('stitched', channel='main').exists
+    assert stitching.get('stitched', channel='main').exists()
 
 
 def test_stitch_imports_the_channels_which_are_not_tiled(stitching, experiment, channel_editor, tmp_path):
@@ -254,7 +258,7 @@ def test_stitch_imports_the_channels_which_are_not_tiled(stitching, experiment, 
 
     stitching.stitch()
 
-    assert stitching.get('stitched', channel='prestitched').exists
+    assert stitching.get('stitched', channel='prestitched').exists()
     assert 'prestitched' not in stitching.channels_to_stitch()
 
 
@@ -300,10 +304,94 @@ def test_the_raw_data_of_a_channel_which_is_not_tiled_is_prepared_by_importing_i
     prepared = stitching.prepare_all_channels_raw_data()
 
     assert set(prepared) == {'main', 'derived', 'prestitched'}
-    assert stitching.get('stitched', channel='prestitched').exists
+    assert stitching.get('stitched', channel='prestitched').exists()
     assert stitching.prepare_all_channels_raw_data() == []
     assert set(stitching.prepare_all_channels_raw_data(force=True)) == {'main', 'derived', 'prestitched'}
 
+
+
+def test_opening_an_experiment_converts_no_tiles_the_gui_asks_first(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}}}})
+    assert stitching.needs_raw_data_preparation('main')
+
+    experiment.boot_open(experiment._exp_dir)
+
+    assert not experiment.sample_manager.has_npy('main')
+
+
+def test_a_stitched_channel_is_not_converted_again_unless_asked(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}}}})
+    stitched = stitching.get('stitched', channel='main').path
+    stitched.parent.mkdir(parents=True, exist_ok=True)
+    np.save(stitched, np.zeros(TILE_SHAPE, np.uint16))
+
+    assert not stitching.needs_raw_data_preparation('main')
+    assert 'main' not in stitching.prepare_all_channels_raw_data()
+    assert not stitching.sample_manager.has_npy('main')
+    assert stitching.needs_raw_data_preparation('main', force=True)  # The re-import button
+
+
+class _RecordingWatcher(ProgressWatcherBase):
+    """The progress bar of the GUI: the sub-steps it was prepared for"""
+
+    def __init__(self):
+        self.substeps = []
+
+    def prepare_for_substep(self, step_length, pattern, step_name):
+        self.substeps.append((step_length, pattern, step_name))
+
+
+def test_the_conversion_of_the_tiles_shows_its_progress_one_tile_at_a_time(stitching, experiment, capfd):
+    watcher = _RecordingWatcher()
+    stitching.set_progress_watcher(watcher)
+
+    stitching.prepare_channel_raw_data('main')
+
+    [(n_tiles, (_, pattern), title)] = watcher.substeps
+    assert title == 'Converting the tiles of channel main to npy'
+    counted_lines = [line for line in capfd.readouterr().out.splitlines() if pattern.search(line)]  # Also the workers
+    assert n_tiles > 1
+    assert len(counted_lines) == n_tiles  # The bar reaches its end
+
+
+class _StitchingTabOnARealWorker:
+    """The stitching tab of the GUI, without Qt: its steps run directly, except the stitching proper"""
+    run_stitching = StitchingTab.run_stitching
+
+    def __init__(self, worker):
+        self.worker = worker
+        self.sample_manager = worker.sample_manager
+        self.main_window = SimpleNamespace(progress_watcher=SimpleNamespace(finish=lambda: None),
+                                           print_status_msg=print)
+
+    def wrap_step(self, task_name, func, step_args=None, step_kw_args=None, **kwargs):
+        if task_name != 'Stitching':  # The tests are about what is converted before it
+            func(*(step_args or []), **(step_kw_args or {}))
+
+    def update_plotable_channels(self):
+        pass
+
+
+def test_run_stitching_does_not_convert_the_tiles_of_a_channel_which_is_not_set_to_run(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True},
+                                                          'derived': {'use_npy': True, 'run': False}}}})
+
+    _StitchingTabOnARealWorker(stitching).run_stitching()
+
+    assert stitching.sample_manager.has_npy('main')
+    assert not stitching.sample_manager.has_npy('derived')
+
+
+def test_run_stitching_does_not_convert_converted_tiles_again(stitching, experiment):
+    experiment.apply_ui_patch({'stitching': {'channels': {'main': {'use_npy': True}, 'derived': {'use_npy': True}}}})
+    stitching.convert_tiles_channel('main')
+    main_tiles = stitching.get('raw', channel='main').variant(extension='.npy').file_list
+    converted_at = [os.stat(tile).st_mtime_ns for tile in main_tiles]
+
+    _StitchingTabOnARealWorker(stitching).run_stitching()
+
+    assert stitching.sample_manager.has_npy('derived')
+    assert [os.stat(tile).st_mtime_ns for tile in main_tiles] == converted_at
 
 def _point_main_to_a_folder_without_tiles(experiment, tmp_path):
     """A typo in the path of the tiles (P0014): the expression is a tiled one, no file matches it"""

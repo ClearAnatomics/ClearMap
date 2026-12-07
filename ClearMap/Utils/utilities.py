@@ -12,6 +12,8 @@ __copyright__ = 'Copyright © 2022 by Charly Rousseau'
 __webpage__ = 'https://idisco.info'
 __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
+import contextlib
+import dis
 import inspect
 import os
 import platform
@@ -19,17 +21,21 @@ import re
 import sys
 import threading
 import warnings
-from concurrent.futures import ProcessPoolExecutor
-from enum import IntEnum
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
+from enum import Enum, IntEnum
 import functools
 from typing import List
 
-from ClearMap.Utils.exceptions import ClearMapTypeError, ClearMapValueError
+from ClearMap.Utils.exceptions import (CanceledProcessing, ClearMapDeprecationError, ClearMapTypeError,
+                                       ClearMapValueError)
 
 
 # The environment variables with which Slurm tells a job how many CPUs it may use (the cores of the node are not its own)
 CPU_LIMIT_ENV_VARS = ('SLURM_CPUS_PER_TASK', 'SLURM_CPUS_ON_NODE')
 PROCESSES_EXPECTED = 'None (all the CPUs), n, -n (all but n) or 0 (in the calling process)'
+# pytest rewrites an assert to store each value it may show in a variable of this prefix, not a valid Python name
+PYTEST_ASSERT_VARIABLE_PREFIX = '@py_assert'
 
 
 class ExitCode(IntEnum):
@@ -76,11 +82,166 @@ def is_headless() -> bool:
     )
 
 
+def handle_deprecated_args(deprecated_args_map, *, since, hard=False):
+    """
+    Decorator to handle deprecated keyword arguments.
+
+    By default, an old argument is renamed to its new one, with a DeprecationWarning. With ``hard=True``, it is refused:
+    the function is not called and ClearMapDeprecationError names the replacement. Use ``hard`` when only ClearMap
+    itself passed the old argument, or when its value has no equivalent under the new name; the old argument is then
+    removed from the signature of the decorated function.
+
+    Parameters
+    ----------
+    deprecated_args_map : dict
+        Dictionary mapping old argument names to new ones.
+    since : str
+        The ClearMap version which deprecated (or, with ``hard``, removed) the old arguments, named in the message.
+    hard : bool
+        Refuse the old arguments instead of renaming them.
+
+    Raises
+    ------
+    ClearMapDeprecationError
+        With ``hard=True``, if an old argument is passed.
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for old_arg, new_arg in deprecated_args_map.items():
+                if old_arg in kwargs:
+                    if hard:
+                        raise ClearMapDeprecationError(f"{func.__qualname__}: the '{old_arg}' argument was removed in "
+                                                       f"ClearMap {since}, use '{new_arg}' instead.")
+                    else:
+                        warnings.warn(f"The '{old_arg}' argument is deprecated since ClearMap {since}, use '{new_arg}' "
+                                      f"instead.", DeprecationWarning)
+                        kwargs[new_arg] = kwargs.pop(old_arg)
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
+def property_turned_method(*, since, category=DeprecationWarning, hard=False):
+    """
+    Decorator of a method which was a property of the same name before ClearMap ``since``: ``obj.name()`` is the API,
+    and the old reads of ``obj.name`` keep their meaning until they are refused.
+
+    A read of ``obj.name`` followed by its call (``obj.name()``) gives the method. Any other read (``if obj.name:``,
+    ``obj.name == True``, ``obj.name is True``) gives the value, as the property did, with a warning of ``category``
+    naming the call to write. With ``hard``, such a read raises instead: as a plain method, it would be the bound
+    method, always true, and the mistake silent.
+
+    WARNING: CPython only. A call is recognised by the instruction which reads the attribute (see
+    :func:`_attribute_read`). A read not directly followed by its call (``getattr(obj, 'name')()``,
+    ``method = obj.name``) is a read without the call. In an assert rewritten by pytest, which stores the attribute
+    before it calls it or not, the read gives a value which answers both, without a warning, ``hard`` or not
+    (``assert obj.name()`` and ``assert obj.name`` pass or fail as they should, ``assert obj.name is True`` fails).
+
+    Parameters
+    ----------
+    since : str
+        The ClearMap version which made the property a method, named in the message.
+    category : type[Warning]
+        The warning of a read without the call: DeprecationWarning, shown for the code of scripts and tests, then
+        FutureWarning, shown to everyone, in the last release before ``hard``.
+    hard : bool
+        Refuse the reads without the call.
+
+    Raises
+    ------
+    ClearMapDeprecationError
+        With ``hard``, on a read without the call.
+    """
+    def decorator(func):
+        return _PropertyTurnedMethod(func, since=since, category=category, hard=hard)
+    return decorator
+
+
+class _PropertyTurnedMethod:
+    """The descriptor of :func:`property_turned_method`"""
+
+    def __init__(self, func, *, since, category, hard):
+        functools.update_wrapper(self, func)
+        self._func = func
+        self._since = since
+        self._category = category
+        self._hard = hard
+
+    def __get__(self, instance, owner=None):
+        if instance is None:
+            return self._func
+        bound_method = self._func.__get__(instance, owner)
+        caller = sys._getframe(1)
+        read = _attribute_read(caller.f_code, caller.f_lasti)
+        if read is _AttributeRead.TO_CALL:
+            return bound_method
+        elif read is _AttributeRead.IN_A_PYTEST_ASSERT:
+            return _ValueOrCall(bound_method)
+        else:
+            name = f'{type(instance).__name__}.{self._func.__name__}'
+            message = f'{name} is a method since ClearMap {self._since}: call it ({name}())'
+            if self._hard:
+                raise ClearMapDeprecationError(message)
+            warnings.warn(message, self._category, stacklevel=2)
+            return bound_method()
+
+
+class _AttributeRead(Enum):
+    TO_CALL = 'to call'  # obj.name()
+    IN_A_PYTEST_ASSERT = 'in a pytest assert'  # Stored by the assert, which calls it or not after
+    WITHOUT_CALL = 'without call'  # if obj.name:, obj.name == True, ...
+
+
+@functools.cache  # An instruction reads the same way each time it runs
+def _attribute_read(code, offset):
+    """
+    How the instruction at ``offset`` in ``code`` reads an attribute. The compiler marks the reads to call: LOAD_METHOD
+    up to Python 3.11; from 3.12, the lowest bit of the argument of LOAD_ATTR (LOAD_SUPER_ATTR for
+    ``super().name()``). pytest's rewritten asserts store the attribute at once in one of their variables.
+    """
+    instructions = list(dis.get_instructions(code))
+    index = next((index for index, instruction in enumerate(instructions) if instruction.offset == offset), None)
+    if index is None:
+        return _AttributeRead.WITHOUT_CALL
+    instruction = instructions[index]
+    if sys.version_info < (3, 12):
+        is_a_read_to_call = instruction.opname == 'LOAD_METHOD'
+    else:
+        is_a_read_to_call = instruction.opname in ('LOAD_ATTR', 'LOAD_SUPER_ATTR') and bool(instruction.arg & 1)
+    if is_a_read_to_call:
+        return _AttributeRead.TO_CALL
+    following = instructions[index + 1] if index + 1 < len(instructions) else None
+    if following is not None and following.opname.startswith('STORE_FAST'):
+        # From Python 3.13, STORE_FAST_LOAD_FAST and STORE_FAST_STORE_FAST name two variables, the stored one first
+        stored = following.argval[0] if isinstance(following.argval, tuple) else following.argval
+        if stored.startswith(PYTEST_ASSERT_VARIABLE_PREFIX):
+            return _AttributeRead.IN_A_PYTEST_ASSERT
+    return _AttributeRead.WITHOUT_CALL
+
+
+class _ValueOrCall(int):
+    """
+    The value of a property turned method, read by an assert rewritten by pytest: True or False as 1 or 0 (a bool
+    cannot be subclassed), and the method when called
+    """
+    def __new__(cls, bound_method):
+        value_or_call = super().__new__(cls, bool(bound_method()))
+        value_or_call._bound_method = bound_method
+        return value_or_call
+
+    def __call__(self):
+        return self._bound_method()
+
+    def __repr__(self):  # As pytest shows it in the message of a failed assert
+        return repr(bool(self))
+
+
 class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     """
     A :class:`~concurrent.futures.ProcessPoolExecutor` that can be shut down by another thread than the one using it.
 
-    The GUI cancels a step from its own thread (``stop_process`` calls ``shutdown(cancel_futures=True)``), while the
+    The GUI cancels a step from its own thread (``stop_process`` calls :meth:`cancel`, which shuts it down), while the
     thread running the step leaves its ``with`` block, which calls ``shutdown`` again. The standard
     ``shutdown`` is not safe against that: both threads close the reader of the result queue and the second one closes
     a file descriptor that is already closed (``OSError: [Errno 9] Bad file descriptor``) or, worse, already reused.
@@ -89,25 +250,156 @@ class CancelableProcessPoolExecutor(ProcessPoolExecutor):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._shutdown_serializer = threading.Lock()
+        self._canceled = False
 
     def shutdown(self, wait=True, *, cancel_futures=False):
         with self._shutdown_serializer:
             super().shutdown(wait=wait, cancel_futures=cancel_futures)
 
-    def immediate_shutdown(self):
-        import psutil  # Not at the top: the installation script imports this module before psutil is installed
-        with self._shutdown_lock:
-            self._shutdown_thread = True
-            # statuses = [psutil.Process(_proc.pid).status() for _proc in self._processes.values()]
-            terminated_procs = 0
-            for proc in self._processes.values():
-                status = psutil.Process(proc.pid).status()
-                if status == 'sleeping':
-                    proc.terminate()
-                    terminated_procs += 1
-            if not terminated_procs:
-                for proc in self._processes.values():
-                    proc.terminate()
+    def stop_now(self):
+        """
+        Stop without waiting for the running tasks: kill the workers and cancel the tasks not started. The futures of
+        the killed tasks raise :class:`BrokenProcessPool`, the others :class:`~concurrent.futures.CancelledError`.
+        """
+        workers = list((self._processes or {}).values())  # WARNING: private, the pool has no public way to its workers
+        for worker in workers:  # Before the shutdown: a shutdown waiting in another thread then has nothing to wait for
+            worker.terminate()
+        self.shutdown(wait=False, cancel_futures=True)
+
+    def cancel(self):
+        """Stop now, as the user asked (the Abort button): :func:`run_in_processes` raises CanceledProcessing"""
+        self._canceled = True
+        self.stop_now()
+
+    @property
+    def canceled(self) -> bool:
+        """Whether :meth:`cancel` was called"""
+        return self._canceled
+
+
+class CancelToken:
+    """
+    Lets the Abort button stop the pools and programs that a processor runs.
+
+    The Abort button calls :meth:`cancel` (through ``stop_process``). Code that runs a pool of processes or an external
+    program registers how to stop it with :meth:`stop_with`, for as long as it runs. A cancel calls the registered
+    stops; a stop registered after a cancel is called immediately. The processor passes its token to the functions it
+    calls, instead of storing the running executor or process on the workspace for the GUI to find.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._canceled = False
+        self._stops = []
+
+    @property
+    def canceled(self) -> bool:
+        """Whether :meth:`cancel` was called since the last :meth:`reset`"""
+        return self._canceled
+
+    def cancel(self):
+        """Mark the token canceled and call the registered stops, in the calling thread (the GUI thread for Abort)"""
+        with self._lock:
+            self._canceled = True
+            stops = list(self._stops)
+        for stop in stops:
+            stop()
+
+    def reset(self):
+        """Clear the cancel, when a new run starts"""
+        with self._lock:
+            self._canceled = False
+
+    @contextlib.contextmanager
+    def stop_with(self, stop):
+        """
+        Call stop on a cancel while the block runs, or at once if the token is already canceled.
+
+        Parameters
+        ----------
+        stop : callable
+            Called without argument, from the thread which cancels: e.g. the ``cancel`` of a pool, the ``terminate``
+            of a process.
+        """
+        with self._lock:
+            self._stops.append(stop)
+            already_canceled = self._canceled
+        try:
+            if already_canceled:
+                stop()
+            yield
+        finally:
+            with self._lock:
+                self._stops.remove(stop)
+
+
+def stop_on_cancel(cancel_token, stop):
+    """
+    Return ``cancel_token.stop_with(stop)``, or a context that does nothing when there is no token (a call from
+    outside a processor).
+
+    Parameters
+    ----------
+    cancel_token : CancelToken or None
+    stop : callable
+    """
+    if cancel_token is None:
+        return contextlib.nullcontext()
+    return cancel_token.stop_with(stop)
+
+
+@handle_deprecated_args({'workspace': 'cancel_token'}, since='3.1.5', hard=True)
+def run_in_processes(function, *iterables, processes, cancel_token=None) -> list:
+    """
+    Call function on the items of iterables, as :meth:`~concurrent.futures.Executor.map`, in worker processes, and
+    return the results in the order of the items.
+
+    The first task which fails stops all the others at once, and its error is raised with a note naming the task.
+    ``executor.map`` in a ``with`` block instead waits for every other task before raising (hours for a stitching),
+    and the Abort button cannot stop it meanwhile: the ``with`` block holds the shutdown of the pool.
+
+    Parameters
+    ----------
+    function : callable
+        Picklable, called once per item of iterables.
+    *iterables
+        The arguments of the calls, one iterable per argument, as for ``map``.
+    processes : int
+        The number of worker processes, at least 1 (see :func:`sanitize_n_processes`).
+    cancel_token : CancelToken or None
+        The cancel token of the processor: a cancel (the Abort button) stops the tasks.
+
+    Raises
+    ------
+    CanceledProcessing
+        If cancel_token was canceled (the Abort button), while the tasks ran or before.
+    BrokenProcessPool
+        If a worker process died, e.g. killed for lack of memory.
+    Exception
+        The error of the first task which failed.
+    """
+    with CancelableProcessPoolExecutor(processes) as executor:
+        try:
+            with stop_on_cancel(cancel_token, executor.cancel):
+                futures = [executor.submit(function, *arguments) for arguments in zip(*iterables)]
+                _raise_the_first_error(futures)
+        except BaseException as error:
+            if executor.canceled:  # The CancelledError, BrokenProcessPool or refused submit of a cancel
+                raise CanceledProcessing('The tasks were canceled') from error
+            executor.stop_now()
+            raise
+    return [future.result() for future in futures]
+
+
+def _raise_the_first_error(futures):
+    """Wait for futures, and raise the error of the first one which fails"""
+    for future in as_completed(futures):
+        error = future.exception()  # Raises CancelledError if the task was canceled
+        if error is None:
+            continue
+        if not isinstance(error, BrokenProcessPool):  # A dead worker fails all the pending tasks, not only this one
+            error.add_note(f'Task {futures.index(future) + 1} of {len(futures)} failed: the other tasks were stopped.')
+        raise error
 
 
 def title_to_snake(string):
@@ -193,33 +485,6 @@ def bytes_to_human(num):
     else:
         warnings.warn(f'Unable to convert {num} bytes to human-readable format. ')
         return f"{num:.2f} bytes"
-
-
-def handle_deprecated_args(deprecated_args_map):  # FIXME: add a version_changed argument
-    """
-    Decorator to handle deprecated arguments by renaming them.
-    It takes a dictionary and renames old arguments to new ones.
-
-    Parameters
-    ----------
-    deprecated_args_map : dict
-        Dictionary mapping old argument names to new ones.
-
-    Returns
-    -------
-
-    """
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            for old_arg, new_arg in deprecated_args_map.items():
-                if old_arg in kwargs:
-                    warnings.warn(f"The '{old_arg}' argument is deprecated, use '{new_arg}' instead.",
-                                  DeprecationWarning)
-                    kwargs[new_arg] = kwargs.pop(old_arg)
-            return func(*args, **kwargs)
-        return wrapper
-    return decorator
 
 
 def substitute_deprecated_arg(old_arg, new_arg, old_arg_name, new_arg_name):

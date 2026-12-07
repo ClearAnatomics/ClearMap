@@ -339,13 +339,21 @@ class ExperimentTemplatesResolver(TemplateResolverBase):
         reference_channel = self._sm.reference_channel_setting
         defaults = default_registration_partners_and_directions(data_types, reference_channel)
         align_with, moving_channel = defaults[channel]
-        tpl_channel_key = 'aligned_with_atlas' if channel == reference_channel else 'regular'
-        base = self._require_template_dict(section='registration', kind=TemplateKind.CHANNELS, key=tpl_channel_key)
+        base = self._registration_template(aligned_with_atlas=channel == reference_channel)
 
         entry = deepcopy(self.expand(base, channel=channel, reference=align_with))
         entry['moving_channel'] = moving_channel
         entry['align_with'] = align_with
         return entry
+
+    def registration_alignment_files(self, *, aligned_with_atlas: bool) -> Dict[str, Any]:
+        """The default params_files and landmarks_weights of a channel aligned with the atlas, or of another channel"""
+        template = self._registration_template(aligned_with_atlas=aligned_with_atlas)
+        return {key: template[key] for key in ('params_files', 'landmarks_weights')}
+
+    def _registration_template(self, *, aligned_with_atlas: bool) -> Dict[str, Any]:
+        key = 'aligned_with_atlas' if aligned_with_atlas else 'regular'
+        return self._require_template_dict(section='registration', kind=TemplateKind.CHANNELS, key=key)
 
     # -----------------------------------------------------------------
     # Cell map / tract map

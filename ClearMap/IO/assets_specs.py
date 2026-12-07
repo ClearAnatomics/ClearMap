@@ -54,7 +54,8 @@ class TypeSpec:
                  sub_types: list[str] | dict | None = None, basename: str = '',
                  sub_folder: str = '', file_format_category: str | None = None, resource_type_to_folder: dict | None = None,
                  relevant_pipelines: list[str] | None = None, compression_algorithms: list[str] | None = None,
-                 checksum_algorithm: str | None = None, extensions: list[str] | None = None):
+                 checksum_algorithm: str | None = None, extensions: list[str] | None = None,
+                 fixed_file_name: bool = False):
         """
         A specification for a step in the pipeline. Not a concrete asset.
 
@@ -90,8 +91,12 @@ class TypeSpec:
         extensions: List[str] | None
             The list of possible extensions for the file. This should be determined by the file_type.
             This can be used to override the default extensions.
+        fixed_file_name: bool
+            Whether the file name is the basename alone, whatever the sample id and the status (e.g. debug)
+            of the asset: the log files of an experiment folder.
         """
         self._name = None
+        self.fixed_file_name = fixed_file_name
         if Expression(str(basename)).tags:
             basename = Expression(str(basename))
         self.basename = basename or type_name
@@ -242,7 +247,8 @@ class TypeSpec:
             'relevant_pipelines': self.relevant_pipelines,
             'compression_algorithms': self.compression_algorithms,
             'checksum_algorithm': self.checksum_algorithm,
-            'extensions': self.extensions
+            'extensions': self.extensions,
+            'fixed_file_name': self.fixed_file_name,
         }
 
     @classmethod
@@ -262,7 +268,8 @@ class TypeSpec:
             relevant_pipelines=data.get('relevant_pipelines'),
             compression_algorithms=data.get('compression_algorithms'),
             checksum_algorithm=data.get('checksum_algorithm'),
-            extensions=data.get('extensions')
+            extensions=data.get('extensions'),
+            fixed_file_name=data.get('fixed_file_name', False),
         )
 
 

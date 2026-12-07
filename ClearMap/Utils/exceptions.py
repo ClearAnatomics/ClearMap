@@ -13,6 +13,7 @@ ClearMapException
 ├── ClearMapValueError  (also ValueError)
 │   └── ParamsOrientationError
 ├── ClearMapRuntimeError  (also RuntimeError)
+├── ClearMapDeprecationError  (also TypeError)
 ├── ClearMapIoException  (also IOError)
 │   ├── SourceModuleNotFoundError
 │   ├── IncompatibleSource
@@ -38,11 +39,16 @@ ClearMapException
 
 ClearMapWarning  (also RuntimeWarning; issued with ``warnings.warn``, not raised)
 ├── SubscriberFailedWarning
-└── ReversedRegistrationWarning
+├── ReversedRegistrationWarning
+├── ReferenceNotAutofluorescenceWarning
+└── AtlasAlignedWithoutBSplineWarning
+
+CanceledProcessing  (a BrokenProcessPool, not a ClearMapException)
 """
 from __future__ import annotations
 
 import inspect
+from concurrent.futures.process import BrokenProcessPool
 from enum import Enum
 from typing import Iterable, Tuple
 from dataclasses import dataclass
@@ -222,6 +228,26 @@ class ReversedRegistrationWarning(ClearMapWarning):
                  'or invert the transform yourself.')
 
 
+class ReferenceNotAutofluorescenceWarning(ClearMapWarning):
+    """
+    The reference channel, aligned with the atlas, is not the autofluorescence channel of the sample. Allowed (e.g. a
+    dapi channel), but usually a mistake: the atlas registration is set up for the autofluorescence channel.
+    """
+    user_title = 'Reference Channel Is Not the Autofluorescence Channel'
+    user_hint = ('Choose the autofluorescence channel as the reference channel in the registration settings, '
+                 'unless intended.')
+
+
+class AtlasAlignedWithoutBSplineWarning(ClearMapWarning):
+    """
+    The channel aligned with the atlas has no B-spline (non-rigid) step: the atlas is aligned with an affine transform
+    only, too coarse to annotate the brain regions. Samples set up before 3.1.5 got these files by default (#P0027).
+    """
+    user_title = 'Atlas Aligned Without B-Spline Step'
+    user_hint = ('Add align_bspline.txt after align_affine.txt to the parameter files of the channel, in the advanced '
+                 'registration settings, unless intended.')
+
+
 # ---------------------------------------------------------------------------
 # Standard exceptions forward
 # ---------------------------------------------------------------------------
@@ -273,9 +299,26 @@ class ClearMapRuntimeError(ClearMapException, RuntimeError):
         return '\n'.join(parts)
 
 
+class ElastixFailedError(ClearMapRuntimeError):
+    """An elastix registration failed: it exited with an error, reported one in its log or left out its results."""
+    user_title = 'Registration Failed'
+    user_hint = 'Read the elastix log named in the message: its last lines say why the registration stopped.'
+
 
 class ClearMapTypeError(ClearMapException, TypeError):
     """An argument or value is of a type ClearMap does not accept here (raised by ClearMap, not by the language)."""
+    severity = Severity.FATAL
+
+
+class ClearMapDeprecationError(ClearMapException, TypeError):
+    """
+    A removed argument was passed: the message names its replacement.
+
+    Raised by :func:`~ClearMap.Utils.utilities.handle_deprecated_args` with ``hard=True``, where a warning would let a
+    missed caller keep working the old way (an argument only ClearMap itself passed, or whose value has no equivalent
+    under the new name).
+    """
+
     severity = Severity.FATAL
 
 
@@ -312,6 +355,16 @@ class ClearMapNotImplementedError(ClearMapException, NotImplementedError):
 # ---------------------------------------------------------------------------
 # I/O
 # ---------------------------------------------------------------------------
+
+class WorkerProcessDiedError(ClearMapRuntimeError):
+    """A worker process of a parallel step died (e.g. killed for lack of memory): the step did not finish."""
+    user_title = 'Worker Process Died'
+    user_hint = 'Lower the number of processes of the step in the performance settings, then run it again.'
+
+
+class CanceledProcessing(BrokenProcessPool):  # TODO: better inheritance
+    pass
+
 
 class ClearMapIoException(ClearMapException, IOError):
     """Base exception for failures within the ClearMap.IO dispatcher when reading, writing,
