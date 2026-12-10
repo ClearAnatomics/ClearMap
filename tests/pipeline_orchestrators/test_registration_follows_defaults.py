@@ -183,3 +183,36 @@ def test_alignment_files_set_by_hand_stay_when_the_channel_becomes_the_reference
     channel_editor.set_data_type('auto', 'autofluorescence')
 
     assert alignment_files(experiment)['auto'] == (['my_affine.txt'], [50])
+
+
+def set_the_partner_by_hand(experiment, channel: str, align_with: str):
+    experiment.apply_ui_patch({'registration': {'channels': {channel: {'align_with': align_with}}}})
+
+
+def test_a_channel_whose_partner_is_set_to_the_atlas_by_hand_takes_the_b_spline_step(experiment, channel_editor):
+    """The partner of a channel without data type is not chosen by default: the user picks the atlas"""
+    channel_editor.add_all_at_once({'ch488': None, 'ch561': None})
+
+    set_the_partner_by_hand(experiment, 'ch488', 'atlas')
+
+    assert alignment_files(experiment)['ch488'] == ATLAS_ALIGNMENT_FILES
+
+
+def test_a_channel_set_to_the_atlas_and_back_by_hand_takes_the_files_of_each_partner(experiment, channel_editor):
+    channel_editor.add_all_at_once({'auto': 'autofluorescence', 'fos': 'nuclei'})
+
+    set_the_partner_by_hand(experiment, 'fos', 'atlas')
+    assert alignment_files(experiment)['fos'] == ATLAS_ALIGNMENT_FILES
+
+    set_the_partner_by_hand(experiment, 'fos', 'auto')
+    assert alignment_files(experiment)['fos'] == REGULAR_ALIGNMENT_FILES
+
+
+def test_alignment_files_set_by_hand_stay_when_the_partner_is_set_by_hand(experiment, channel_editor):
+    channel_editor.add_all_at_once({'auto': 'autofluorescence', 'fos': 'nuclei'})
+    experiment.apply_ui_patch({'registration': {'channels': {'fos': {'params_files': ['my_affine.txt'],
+                                                                     'landmarks_weights': [50]}}}})
+
+    set_the_partner_by_hand(experiment, 'fos', 'atlas')
+
+    assert alignment_files(experiment)['fos'] == (['my_affine.txt'], [50])

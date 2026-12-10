@@ -609,6 +609,33 @@ def update_unedited_registration_channels(view: ConfigView, ctx: AdjustmentConte
     return {'registration': changes} if changes else {}
 
 
+@patch_adjuster(step=Step.ADJUST, phase=Phase.PRE_VALIDATE, requires_sample_manager=True,
+                watched_keys=(('registration', 'channels'),), owned_keys=(('registration', 'channels'),),
+                kind=AdjusterKind.OTHER)
+def alignment_files_follow_a_partner_set_by_hand(view: ConfigView, ctx: AdjustmentContext) -> ConfigPatch:
+    """
+    A channel whose partner the user sets to or from the atlas takes the default files of the new partner, if it still
+    has those of the old one, as the partners which follow the defaults (update_unedited_registration_channels).
+    """
+    if view.get('registration') is None:
+        return {}
+    before = _registration_state_before_patch(ctx.view_before_patch, ctx.sample_manager.renamed_channels or {})
+    if before is None:
+        return {}
+    channels_before = before.config.get('channels', {})
+    changes = {}
+    for channel, channel_config in view['registration'].get('channels', {}).items():
+        if channel not in channels_before:  # Created by the patch, with the files of its partner
+            continue
+        align_with_before = channels_before[channel].get('align_with')
+        if channel_config.get('align_with') != align_with_before:
+            files = _alignment_files_for_the_new_partner({**channel_config, 'align_with': align_with_before},
+                                                         new_align_with=channel_config.get('align_with'))
+            if files:
+                changes[channel] = files
+    return {'registration': {'channels': changes}} if changes else {}
+
+
 def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with: str) -> dict:
     """
     The default files of a registration whose partner changes to or from the atlas, if it still has the default files
