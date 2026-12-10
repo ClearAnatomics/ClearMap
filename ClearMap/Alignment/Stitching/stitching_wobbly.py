@@ -1612,14 +1612,14 @@ def _connected_components(positions, alignment_pairs, displacements):
     for i in range(n_components):
         ids = np.where(connected_components == i)[0]
         pairs = []
-        displacements = []
+        pair_displacements = []
         for a,d in zip(alignment_pairs, displacements):
             if a[0] in ids:
                 pairs.append(a)
-                displacements.append(d)
+                pair_displacements.append(d)
 
         component_pairs.append(pairs)
-        component_displacements.append(displacements)
+        component_displacements.append(pair_displacements)
         component_ids.append(ids)
 
     return component_ids, component_pairs, component_displacements
