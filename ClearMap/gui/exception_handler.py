@@ -32,10 +32,11 @@ import traceback as tb_module
 from typing import Callable
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
+from PyQt5.QtWidgets import (QApplication, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton,
                              QSizePolicy, QStyle, QTextEdit, QVBoxLayout, QWidget)
 
 from ClearMap.Utils.exceptions import DISMISS, ClearMapException, Severity
+from ClearMap.Utils.running_code import running_code_description
 
 # ---------------------------------------------------------------------------
 # Severity → visual mapping
@@ -152,7 +153,13 @@ class ExceptionDialog(QDialog):
         self._details_text.setMaximumHeight(180)
         self._details_text.setStyleSheet('font-family: monospace; font-size: 9pt;')
 
-        self._details_text.setPlainText(technical_details(self.exc))
+        self._include_what_runs = QCheckBox('Include which ClearMap runs')
+        self._include_what_runs.setToolTip('Starts the details with the version, commit and folder of ClearMap and the '
+                                           'Python which runs it, so that a bug report says which code failed. '
+                                           'Untick to leave them out of what you copy.')
+        self._include_what_runs.setVisible(False)
+        self._include_what_runs.toggled.connect(self._show_details_text)
+        self._include_what_runs.setChecked(True)  # Emits toggled, which shows the details: seen before they are copied
 
         toggle_btn = QPushButton('▶  Technical details')
         toggle_btn.setFlat(True)
@@ -168,6 +175,7 @@ class ExceptionDialog(QDialog):
         details_header = QHBoxLayout()
         details_header.addWidget(toggle_btn)
         details_header.addStretch()
+        details_header.addWidget(self._include_what_runs)
         details_header.addWidget(copy_btn)
         root.addLayout(details_header)
         root.addWidget(self._details_text)
@@ -198,9 +206,16 @@ class ExceptionDialog(QDialog):
     def _toggle_details(self, toggle_btn: QPushButton) -> None:
         show = not self._details_text.isVisible()
         self._details_text.setVisible(show)
+        self._include_what_runs.setVisible(show)
         self._copy_btn.setVisible(show)
         toggle_btn.setText('▼  Technical details' if show else '▶  Technical details')
         self.adjustSize()
+
+    def _show_details_text(self, include_what_runs: bool) -> None:
+        details = technical_details(self.exc)
+        if include_what_runs:
+            details = f'{running_code_description()}\n\n{details}'
+        self._details_text.setPlainText(details)
 
     def _choose(self, action: str) -> None:
         self.chosen_action = action
