@@ -640,7 +640,7 @@ def alignment_files_follow_a_partner_set_by_hand(view: ConfigView, ctx: Adjustme
 def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with: str) -> dict:
     """
     The default files of a registration whose partner changes to or from the atlas, if it still has the default files
-    of its old partner (#P0027): the atlas needs the B-spline step, the others do not. Files set by hand stay.
+    of its old partner: the atlas needs the B-spline step, the others do not. Files set by hand stay.
     """
     was_aligned_with_atlas = channel_config['align_with'] == ATLAS
     is_aligned_with_atlas = new_align_with == ATLAS

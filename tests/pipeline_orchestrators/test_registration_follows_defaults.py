@@ -107,7 +107,7 @@ def test_a_channel_whose_partner_is_not_chosen_is_listed_as_not_registered(exper
     registration.get('aligned', channel='fos')  # Nothing to parametrize: no registration is planned yet
 
 
-# ----------------------------------------------------------------------------------- the alignment files (#P0027)
+# ----------------------------------------------------------------------------------------- the alignment files
 
 ATLAS_ALIGNMENT_FILES = (['align_affine.txt', 'align_bspline.txt'], [0, 0])
 REGULAR_ALIGNMENT_FILES = (['align_affine.txt'], [0])

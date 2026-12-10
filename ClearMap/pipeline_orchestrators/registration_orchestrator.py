@@ -523,7 +523,7 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
                 and not elastix.uses_b_spline_transform(self.registration_params_files[channel])]
 
     def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
-        """Warn for each channel to register with the atlas whose parameter files have no B-spline step (#P0027)"""
+        """Warn for each channel to register with the atlas whose parameter files have no B-spline step"""
         for channel in self.channels_aligned_with_the_atlas_without_a_b_spline_step():
             parameter_files = self.registration_params_files[channel]
             warnings.warn(AtlasAlignedWithoutBSplineWarning(

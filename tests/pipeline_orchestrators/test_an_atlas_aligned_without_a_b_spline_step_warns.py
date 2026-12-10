@@ -1,8 +1,8 @@
 """
-The channel aligned with the atlas was given the affine step only by default (#P0027): the samples set up before the
-fix keep that config, and nothing showed it outside the advanced settings. The alignment now warns about such a
-channel, from the Transform line of its elastix parameter files; the processor lists them, and gives their files with
-the B-spline step of the default files added (the GUI asks before the alignment).
+A channel aligned with the atlas without a B-spline step is registered by an affine transform only, which nothing
+shows outside the advanced settings. The alignment warns about such a channel, from the Transform line of its elastix
+parameter files; the processor lists these channels, and gives their files with the B-spline step of the default
+files added (the GUI asks before the alignment).
 """
 import warnings
 from pathlib import Path
