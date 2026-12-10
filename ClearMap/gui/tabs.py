@@ -99,6 +99,7 @@ import functools
 import re
 import warnings
 
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
@@ -171,6 +172,14 @@ from ClearMap.pipeline_orchestrators.stitching_orchestrator import STITCHABLE_TI
 from ClearMap.pipeline_orchestrators.tube_map import BinaryVesselProcessorSteps
 
 INSUFFICIENT_V_RAM_TITLE = 'Insufficient VRAM'
+
+
+class _BSplineStepAnswer(Enum):
+    """The answers to the question asked before aligning a channel with the atlas without a B-spline step"""
+    ADD_THE_STEP = 'Add the B-spline step'
+    PROCEED_ANYWAY = 'Proceed anyway'
+    CANCEL = 'Cancel'
+
 
 # The cell parameter of the histograms of the cell filters, from top to bottom, with the names (in cell_map_params.ui)
 # of the label and the controls of the filter it shows. The histogram goes above them.
@@ -959,6 +968,8 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
 
     def run_registration(self) -> None:
         """Run the actual registration between the sample and the reference atlas."""
+        if not self._b_spline_step_settled():
+            return
         # TODO: compute n_steps (part of processor; n_channels * n_steps_per_channel)
         self.worker.reset_stopped()
         self.main_window.make_progress_dialog('Registering', n_steps=4,
@@ -994,6 +1005,28 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
         self.main_window.wrap_in_thread(self.worker.align)  # FIXME: why not wrap_step
         self.main_window.progress_watcher.finish()
         self.main_window.print_status_msg('Registered')  # The plotable channels follow RegistrationStatusChanged
+
+    def _b_spline_step_settled(self) -> bool:
+        """
+        Ask about the channels aligned with the atlas without a B-spline step, if any: add the step to their files,
+        align them anyway, or cancel the registration. True to register.
+        """
+        channels_missing_b_spline = self.worker.channels_aligned_with_the_atlas_without_a_b_spline_step()
+        if not channels_missing_b_spline:
+            return True
+        answers = list(_BSplineStepAnswer)  # In the order of the buttons
+        answer_index = option_dialog('Alignment with the atlas without a B-spline step',
+                                     f'{", ".join(channels_missing_b_spline)}: aligned with the atlas by an affine transform only, too '
+                                     f'coarse for the annotation of the brain regions. Do you want to:',
+                                     [answer.value for answer in answers], parent=self.main_window)
+        if answer_index is None:  # The dialog was closed
+            return False
+        answer = answers[answer_index]
+        if answer is _BSplineStepAnswer.ADD_THE_STEP:
+            channels_patch = {channel: self.worker.alignment_files_extended_with_the_b_spline_step(channel)
+                              for channel in channels_missing_b_spline}
+            self.main_window.experiment_controller.apply_ui_patch({'registration': {'channels': channels_patch}})
+        return answer is not _BSplineStepAnswer.CANCEL
 
     def _update_plotable_channels(self, event=None) -> None:
         if not self.worker.setup_complete:  # The channels to plot must be in the workspace

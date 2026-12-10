@@ -103,6 +103,9 @@ class FakeRegistrationTab:
     def wrap_step(self, *args, **kwargs):
         pass
 
+    def _b_spline_step_settled(self):  # No channel aligned with the atlas without a B-spline step
+        return True
+
 
 def test_the_registration_runs_after_the_abort_of_the_previous_one():
     tab = FakeRegistrationTab()
