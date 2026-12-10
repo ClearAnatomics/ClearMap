@@ -144,6 +144,28 @@ def test_the_atlas_is_aligned_with_the_affine_and_b_spline_steps_and_the_other_c
     assert alignment_files(experiment) == {'auto': ATLAS_ALIGNMENT_FILES, 'fos': REGULAR_ALIGNMENT_FILES}
 
 
+def test_channels_created_with_their_data_types_in_one_patch_follow_the_reference(experiment, channel_editor):
+    """The pattern wizard of the sample tab creates every channel with its data type in one patch"""
+    channel_editor.add_all_at_once({'auto': 'autofluorescence', 'fos': 'nuclei'})
+
+    assert registration(experiment) == {'auto': ('atlas', 'other'), 'fos': ('auto', 'other')}
+    assert alignment_files(experiment) == {'auto': ATLAS_ALIGNMENT_FILES, 'fos': REGULAR_ALIGNMENT_FILES}
+
+
+def test_a_channel_created_without_a_data_type_in_the_same_patch_follows_the_reference_too(experiment, channel_editor):
+    channel_editor.add_all_at_once({'auto': 'autofluorescence', 'raw': None})
+
+    assert registration(experiment) == {'auto': ('atlas', 'other'), 'raw': ('auto', 'other')}
+
+
+def test_a_reference_created_with_its_data_type_follows_even_alone(experiment, channel_editor):
+    channel_editor.add_all_at_once({'auto': 'autofluorescence'})
+    channel_editor.add_all_at_once({'fos': 'nuclei'})
+
+    assert registration(experiment) == {'auto': ('atlas', 'other'), 'fos': ('auto', 'other')}
+    assert alignment_files(experiment) == {'auto': ATLAS_ALIGNMENT_FILES, 'fos': REGULAR_ALIGNMENT_FILES}
+
+
 def test_a_channel_which_stops_being_the_reference_takes_the_affine_step_only(experiment, channel_editor):
     channel_editor.add('auto', 'autofluorescence')
     channel_editor.add('dapi', 'nuclei')
