@@ -362,12 +362,16 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             return RegistrationStatus.REGISTERED  # all selected channels are registered
 
     @property
+    def alignment_files_folder(self) -> Path:
+        """The folder of the elastix parameter files named in params_files"""
+        return Path(settings.resources_path) / self.config['atlas']['align_files_folder']
+
+    @property
     def registration_params_files(self):
-        align_dir = Path(settings.resources_path) / self.config['atlas']['align_files_folder']
         registration_params_files = {}
         for channel in self.channels:
             params_file_names = self.config['channels'][channel]['params_files']
-            registration_params_files[channel] = [align_dir / name for name in params_file_names]  # TODO: define as property
+            registration_params_files[channel] = [self.alignment_files_folder / name for name in params_file_names]
         return registration_params_files
 
     def plot_atlas(self, channel):  # REFACTOR: ideally part of sample_manager
