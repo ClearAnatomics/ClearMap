@@ -11,6 +11,7 @@ from ClearMap.config.convert_config_versions import convert_versions
 from ClearMap._version import CURRENT_CONFIG_VERSION
 from ClearMap.Utils.versions import as_version
 from ClearMap.gui.exception_handler import install_global_handler
+from ClearMap.Utils.running_code import running_code_description, running_code_details
 
 """
 app
@@ -165,7 +166,6 @@ from ClearMap.Alignment.Stitching import layout_graph_utils  # noqa: F401 # WARN
 from ClearMap.Utils.utilities import title_to_snake, snake_to_title
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
 from ClearMap.Utils.nvidia_utils import cuda_available, diagnose_nvidia_driver
-from ClearMap.Utils.running_code import running_code_description, running_code_details
 from ClearMap.Utils.event_bus import EventBus, BusSubscriberMixin, GUI_THREAD
 from ClearMap.Utils.progress import ProgressWatcher
 from ClearMap.Utils.events import (ProgressMainStepNameChanged, ProgressSubStepNameChanged, ProgressMainValueChanged,
