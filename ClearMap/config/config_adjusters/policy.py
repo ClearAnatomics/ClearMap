@@ -27,7 +27,8 @@ from ClearMap.config.config_adjusters.patch_ops import (_strip_template_like_key
                                                         _strip_template_like_keys_from_entry, merge_patches,
                                                         _raise_if_rename_map_collides, set_patch_at_path,
                                                         deep_merge, REPLACE, DELETE, _REPLACE)
-from ClearMap.config.config_adjusters.templates_resolver import get_current_resolver
+from ClearMap.config.config_adjusters.templates_resolver import ExperimentTemplatesResolver, get_current_resolver
+from ClearMap.config.defaults_provider import get_defaults_provider
 from ClearMap.config.config_adjusters.adjusters_api import Phase, Step, patch_adjuster, AdjusterKind
 from ClearMap.config.config_adjusters.policy_specs import (InstanceContainerSpec,
                                                            ContainerSpecRegistry, ContainerRole, ReconcileMode,
@@ -651,6 +652,16 @@ def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with
     if old_files != old_default_files:  # Set by hand
         return {}
     return resolver.registration_alignment_files(aligned_with_atlas=is_aligned_with_atlas)
+
+
+def default_registration_alignment_files(sample_manager, *, aligned_with_atlas: bool) -> Dict[str, Any]:
+    """
+    The default params_files and landmarks_weights of a channel aligned with the atlas, or of another channel, outside
+    a run of the adjusters (see ExperimentTemplatesResolver.registration_alignment_files)
+    """
+    resolver = ExperimentTemplatesResolver(get_defaults_provider(), sample_manager,
+                                           specs_registry=INSTANCE_SPECS_REGISTRY)
+    return resolver.registration_alignment_files(aligned_with_atlas=aligned_with_atlas)
 
 
 def _registration_state_before_patch(view_before_patch: Optional[ConfigView],

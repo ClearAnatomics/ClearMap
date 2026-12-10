@@ -30,6 +30,7 @@ from ClearMap.config.orientation import DEFAULT_ORIENTATION, validate_orientatio
 
 from ClearMap.config.atlas import ATLAS_NAMES_MAP, get_atlas_cache_dir
 from ClearMap.config.config_coordinator import ConfigCoordinator
+from ClearMap.config.config_adjusters.policy import default_registration_alignment_files
 from ClearMap.config.registration_channels import (ATLAS, check_partners_chosen, check_reference_selected_as_aligned_with_the_atlas,
                                                    checked_reference_channel,
                                                    fixed_moving_channels, is_intrinsically_aligned,
@@ -512,17 +513,41 @@ class RegistrationProcessor(IndependentChannelsPipelineOrchestrator):
             print('Alignment canceled')
         self.publish(RegistrationStatusChanged())
 
+    def channels_aligned_with_the_atlas_without_a_b_spline_step(self) -> list[str]:
+        """
+        The channels to register with the atlas whose parameter files have no B-spline step, read from their
+        Transform line: what elastix will run, whatever the names of the files
+        """
+        return [channel for channel in self.channels_to_register
+                if self.config['channels'][channel]['align_with'] == ATLAS
+                and not elastix.uses_b_spline_transform(self.registration_params_files[channel])]
+
     def warn_if_the_atlas_is_aligned_without_a_b_spline_step(self):
         """Warn for each channel to register with the atlas whose parameter files have no B-spline step (#P0027)"""
-        for channel in self.channels_to_register:
-            if self.config['channels'][channel]['align_with'] == ATLAS:
-                parameter_files = self.registration_params_files[channel]
-                if not elastix.uses_b_spline_transform(parameter_files):
-                    warnings.warn(AtlasAlignedWithoutBSplineWarning(
-                        f'The channel {channel!r} is aligned with the atlas without a B-spline step (parameter files: '
-                        f'{", ".join(path.name for path in parameter_files)}): an affine transform only, too coarse '
-                        f'for the annotation of the brain regions. If this is not intended, add align_bspline.txt '
-                        f'after align_affine.txt in the advanced registration settings.'))
+        for channel in self.channels_aligned_with_the_atlas_without_a_b_spline_step():
+            parameter_files = self.registration_params_files[channel]
+            warnings.warn(AtlasAlignedWithoutBSplineWarning(
+                f'The channel {channel!r} is aligned with the atlas without a B-spline step (parameter files: '
+                f'{", ".join(path.name for path in parameter_files)}): an affine transform only, too coarse '
+                f'for the annotation of the brain regions. If this is not intended, add align_bspline.txt '
+                f'after align_affine.txt in the advanced registration settings.'))
+
+    def alignment_files_extended_with_the_b_spline_step(self, channel: str) -> dict[str, list]:
+        """
+        The params_files and landmarks_weights of the channel, followed by the B-spline steps of the default files of a
+        channel aligned with the atlas which it lacks (landmarks weight 0)
+        """
+        default_files = default_registration_alignment_files(self.sample_manager, aligned_with_atlas=True)
+        b_spline_files = [name for name in default_files['params_files']
+                          if elastix.uses_b_spline_transform([self.alignment_files_folder / name])]
+        channel_config = self.config['channels'][channel]
+        params_files = list(channel_config['params_files'])
+        landmarks_weights = list(channel_config['landmarks_weights'])
+        for name in b_spline_files:
+            if name not in params_files:
+                params_files.append(name)
+                landmarks_weights.append(0)
+        return {'params_files': params_files, 'landmarks_weights': landmarks_weights}
 
     def align_channel(self, channel):
         fixed_channel, moving_channel = self.get_fixed_moving_channels(channel)
