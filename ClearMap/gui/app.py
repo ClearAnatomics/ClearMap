@@ -81,6 +81,7 @@ os.environ['CLEARMAP_GUI_HOSTED'] = "1"
 from ClearMap.config.early_boot import MachineConfig, first_boot
 from ClearMap.gui import gui_utils_base as base_utils
 
+print(f'Running {running_code_description()}', flush=True)
 print('Running first boot checks...', flush=True)
 first_boot()
 
@@ -164,7 +165,7 @@ from ClearMap.Alignment.Stitching import layout_graph_utils  # noqa: F401 # WARN
 from ClearMap.Utils.utilities import title_to_snake, snake_to_title
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
 from ClearMap.Utils.nvidia_utils import cuda_available, diagnose_nvidia_driver
-from ClearMap.Utils.git_info import get_commit_info
+from ClearMap.Utils.running_code import running_code_description, running_code_details
 from ClearMap.Utils.event_bus import EventBus, BusSubscriberMixin, GUI_THREAD
 from ClearMap.Utils.progress import ProgressWatcher
 from ClearMap.Utils.events import (ProgressMainStepNameChanged, ProgressSubStepNameChanged, ProgressMainValueChanged,
@@ -1011,6 +1012,10 @@ class ClearMapApp(ClearMapAppBase):
         self.logger.set_file(folder_workspace.get('info', channel=None).path)
         self.error_logger.set_file(folder_workspace.get('error', channel=None).path)
         self.progress_logger.set_file(folder_workspace.get('progress', channel=None).path)
+        what_runs = f'Running {running_code_description()}\n'  # So that a log sent with a bug report says it
+        self.logger.write(what_runs)
+        self.error_logger.file.write(what_runs)  # The file only: the GUI already shows it from the info log
+        self.error_logger.file.flush()
 
     def reset_loggers(self):
         self.logger = Printer(redirects='stdout')
@@ -1034,9 +1039,7 @@ class ClearMapApp(ClearMapAppBase):
 
     def display_about(self):  # TODO: get authors list from separate file or documentation
         info = deepcopy(ABOUT_INFO)
-        commit_info = get_commit_info()
-        if commit_info is not None:
-            info.commit_info = str(commit_info)
+        info.commit_info = running_code_details()
         dialog = dlgs.AboutDialog(info)
         dialog.exec_()
 
