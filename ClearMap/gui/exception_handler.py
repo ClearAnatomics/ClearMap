@@ -152,10 +152,7 @@ class ExceptionDialog(QDialog):
         self._details_text.setMaximumHeight(180)
         self._details_text.setStyleSheet('font-family: monospace; font-size: 9pt;')
 
-        tb_str = ''
-        if self.exc.__traceback__:
-            tb_str = ''.join(tb_module.format_exception(type(self.exc), self.exc, self.exc.__traceback__))
-        self._details_text.setPlainText(f'{type(self.exc).__name__}: {self.exc}\n\n{tb_str}')
+        self._details_text.setPlainText(technical_details(self.exc))
 
         toggle_btn = QPushButton('▶  Technical details')
         toggle_btn.setFlat(True)
@@ -213,6 +210,14 @@ class ExceptionDialog(QDialog):
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+def technical_details(exc: BaseException) -> str:
+    """The details of the error dialog, which users copy into a bug report: the error and its traceback"""
+    traceback_text = ''
+    if exc.__traceback__:
+        traceback_text = ''.join(tb_module.format_exception(type(exc), exc, exc.__traceback__))
+    return f'{type(exc).__name__}: {exc}\n\n{traceback_text}'
+
 
 def handle_exception(exc: Exception, parent: QWidget | None = None, context: str = '') -> str:
     """
