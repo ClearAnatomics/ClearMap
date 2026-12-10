@@ -1,4 +1,3 @@
-import importlib.util
 import json
 import os
 import re
@@ -318,19 +317,22 @@ def read_clearmap_version():
     return namespace['__version__']
 
 
-def load_git_info_module(source_root):
-    """ClearMap/Utils/git_info.py, loaded from its file (it needs only the standard library): ClearMap is not built"""
-    git_info_path = source_root / 'ClearMap' / 'Utils' / 'git_info.py'
-    spec = importlib.util.spec_from_file_location('clearmap_git_info', git_info_path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # dataclasses look their module up there
+def import_git_info():
+    """
+    ClearMap.Utils.git_info of the ClearMap being built: its folder goes first on sys.path, before any ClearMap already
+    installed. It imports only the standard library, and the packages above it only ClearMap/_version.py: no build
+    is needed.
+    """
+    source_root = str(Path(__file__).resolve().parent)
+    if sys.path[0] != source_root:
+        sys.path.insert(0, source_root)
     bytecode_was_written = sys.dont_write_bytecode
     sys.dont_write_bytecode = True  # No __pycache__ in the source tree: the installation leaves it as it found it
     try:
-        spec.loader.exec_module(module)
+        from ClearMap.Utils import git_info
     finally:
         sys.dont_write_bytecode = bytecode_was_written
-    return module
+    return git_info
 
 
 def stamp_installed_commit(source_root, built_package_directory):
@@ -340,7 +342,7 @@ def stamp_installed_commit(source_root, built_package_directory):
     An installed ClearMap is a copy in site-packages: it cannot ask git, and it is not the checkout it came from.
     The stamp goes in the build folder, not in the source tree (git status stays clean).
     """
-    git_info = load_git_info_module(source_root)
+    git_info = import_git_info()
     commit_info = git_info.get_commit_info(source_root / 'ClearMap')
     if commit_info is None:
         print(f'WARNING: {source_root} is neither a git checkout nor the zip of a commit (or git is not installed): '

@@ -39,7 +39,24 @@ def _head(directory):
 
 
 def test_the_commit_of_a_checkout_is_the_one_that_is_checked_out(checkout, package):
-    assert get_commit_info(package) == CommitInfo(_head(checkout), COMMIT_DATE, BRANCH)
+    assert get_commit_info(package) == CommitInfo(_head(checkout), COMMIT_DATE, BRANCH, n_files_changed=0)
+
+
+def test_a_checkout_counts_the_files_of_the_package_changed_since_the_commit(checkout, package):
+    (package / 'a.txt').write_text('changed')
+    (package / 'untracked.so').write_text('')  # A built extension: not code of the commit changed
+    (checkout / 'notes.txt').write_text('')  # Outside the package
+
+    info = get_commit_info(package)
+
+    assert info.n_files_changed == 1
+    assert str(info) == f'{_head(checkout)[:SHORT_HASH_LENGTH]} ({BRANCH}, {COMMIT_DATE}) with 1 files changed since'
+
+
+def test_the_stamp_of_an_installation_from_a_changed_checkout_says_so(tmp_path):
+    write_commit_stamp(CommitInfo('0123456789abcdef', COMMIT_DATE, BRANCH, n_files_changed=2), tmp_path)
+
+    assert str(get_commit_info(tmp_path)) == f'0123456789 ({BRANCH}, {COMMIT_DATE}) with 2 files changed since'
 
 
 def test_the_commit_follows_the_checkout_without_any_file_to_refresh(checkout, package):

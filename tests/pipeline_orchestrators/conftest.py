@@ -91,6 +91,15 @@ class ChannelEditor:
         if resolution is not None:
             self.set_resolution(name, resolution)
 
+    def add_all_at_once(self, data_types: dict[str, Optional[str]]) -> None:
+        """
+        Create the channels with their data types in one patch, as the pattern wizard of the sample tab does
+        ("Auto detect raw file patterns", SampleInfoTab._apply_pattern_specs)
+        """
+        channels_patch = {name: ({} if data_type is None else {'data_type': data_type})
+                          for name, data_type in data_types.items()}
+        self._experiment.apply_ui_patch({'sample': {'channels': channels_patch}})
+
     def set_data_type(self, name: str, data_type: str) -> None:
         self._patch(name, {'data_type': data_type})
 

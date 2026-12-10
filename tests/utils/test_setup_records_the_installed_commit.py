@@ -33,7 +33,7 @@ def _git(directory, *arguments):
 
 @pytest.fixture
 def source_checkout(tmp_path):
-    """A git checkout that holds the git_info module of this ClearMap, as setup.py loads it"""
+    """A git checkout with a ClearMap package of one tracked file"""
     root = tmp_path / 'checkout'
     (root / 'ClearMap' / 'Utils').mkdir(parents=True)
     (root / 'ClearMap' / 'Utils' / 'git_info.py').write_text((PACKAGE_DIRECTORY / 'Utils' / 'git_info.py').read_text())
@@ -50,7 +50,7 @@ def test_the_installed_package_knows_the_commit_it_was_built_from(setup_script, 
     stamped = setup_script.stamp_installed_commit(source_checkout, built)
 
     assert stamped is not None and stamped.branch == BRANCH
-    # The built package is not in a repository: only the stamp tells (setup.py has its own copy of the class)
+    # The built package is not in a repository: only the stamp tells
     assert asdict(get_commit_info(built)) == asdict(stamped)
 
 

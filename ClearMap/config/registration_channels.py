@@ -414,15 +414,18 @@ def default_registration_partners_and_directions(
     return defaults
 
 
-def new_defaults_of_unedited_registrations(
-        channels_config: Mapping, *, data_types_before: Mapping[str, str | None], reference_before: str | None,
-        data_types_after: Mapping[str, str | None], reference_after: str | None) -> dict[str, dict[str, str]]:
+def new_defaults_of_unedited_registrations(channels_config: Mapping, *,
+                                           data_types_before: Mapping[str, str | None], reference_before: str | None,
+                                           data_types_after: Mapping[str, str | None],
+                                           reference_after: str | None) -> dict[str, dict[str, str]]:
     """
     The new defaults of the channels whose registration is unedited, when the defaults change with the data types
-    or the reference channel (see default_registration_partners_and_directions). Unedited: still the default of
-    before (a value set by hand which happens to be the default cannot be told apart, it follows too).
-    A channel whose registration was set otherwise (by hand) is left alone, and so are the new channels
-    (they are created with the defaults).
+    or the reference channel (see default_registration_partners_and_directions). The defaults to follow are those of the
+    data types and the reference channel after the change: the unedited registrations which differ from them move
+    to them.
+    A registration is unedited while it holds the default it was given: the default before the change, or, for a
+    channel created by the change, the default it was created with. A registration set by hand to its default cannot
+    be told apart, and follows too.
 
     Parameters
     ----------
@@ -439,15 +442,24 @@ def new_defaults_of_unedited_registrations(
     dict[str, dict[str, str]]
         The new ``align_with`` and ``moving_channel`` of each channel to change.
     """
-    defaults_before = default_registration_partners_and_directions(data_types_before, reference_before)
-    defaults_after = default_registration_partners_and_directions(data_types_after, reference_after)
+    # What the channels already in the sample before the change were given
+    defaults_of_the_old_channels = default_registration_partners_and_directions(data_types_before, reference_before)
+    # What the channels created by the change were given: before the reference channel follows the change
+    defaults_of_the_new_channels = default_registration_partners_and_directions(data_types_after, reference_before)
+    # What the unedited registrations move to
+    defaults_to_follow = default_registration_partners_and_directions(data_types_after, reference_after)
+    configs_of_the_channels_still_in_the_sample = {channel: channel_config
+                                                   for channel, channel_config in channels_config.items()
+                                                   if channel in data_types_after}
     changes = {}
-    for channel, channel_config in channels_config.items():
-        if channel not in defaults_before or channel not in defaults_after:
-            continue
+    for channel, channel_config in configs_of_the_channels_still_in_the_sample.items():
+        is_new = channel not in data_types_before
+        default_given = defaults_of_the_new_channels[channel] if is_new else defaults_of_the_old_channels[channel]
         current = (channel_config.get('align_with'), channel_config.get('moving_channel'))
-        if current == defaults_before[channel] != defaults_after[channel]:
-            changes[channel] = dict(zip(('align_with', 'moving_channel'), defaults_after[channel]))
+        is_unedited = current == default_given
+        default_changed = default_given != defaults_to_follow[channel]
+        if is_unedited and default_changed:
+            changes[channel] = dict(zip(('align_with', 'moving_channel'), defaults_to_follow[channel]))
     return changes
 
 

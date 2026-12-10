@@ -6,6 +6,9 @@ records the commit of the checkout it installs in a stamp next to the installed 
 ``get_commit_info`` reads it. A ClearMap run from its checkout has no stamp and asks git, so it follows ``git pull``.
 The zip of a commit made by ``git archive`` knows its commit too (``_git_archive.txt``, see ``.gitattributes``). A
 ClearMap that is none of these (a copy, a modified zip) has no commit.
+
+The code which runs is the commit only if its files were not changed since: a checkout, and the stamp of an
+installation, also count the files of the package tracked by git which differ from the commit.
 """
 import json
 import logging
@@ -33,6 +36,8 @@ class CommitInfo:
     commit_date: str  # YYYY-MM-DD
     branch: str | None  # None on a detached HEAD
     tag: str | None = None  # The tag of the commit, e.g. of a release
+    # The files of the package tracked by git changed since the commit. None when unknown (an archive, an old stamp)
+    n_files_changed: int | None = None
 
     def __str__(self):
         short_hash = self.commit_hash[:SHORT_HASH_LENGTH]
@@ -43,7 +48,10 @@ class CommitInfo:
             ref_label = self.branch
         else:
             ref_label = DETACHED_HEAD_LABEL
-        return f'{short_hash} ({ref_label}, {self.commit_date})'
+        description = f'{short_hash} ({ref_label}, {self.commit_date})'
+        if self.n_files_changed:
+            description += f' with {self.n_files_changed} files changed since'
+        return description
 
 
 def _run_git(directory, *arguments):
@@ -84,7 +92,11 @@ def _read_commit_from_git(package_directory):
     commit_hash, commit_date = commit.splitlines()
     branch = _run_git(package_directory, 'branch', '--show-current')  # Empty on a detached HEAD
     tag = _run_git(package_directory, 'describe', '--tags', '--exact-match')  # Fails if the commit has no tag
-    return CommitInfo(commit_hash=commit_hash, commit_date=commit_date, branch=branch or None, tag=tag or None)
+    # Untracked files (the built extensions, the user's scripts) are not code of the commit changed
+    changed_files = _run_git(package_directory, 'status', '--porcelain', '--untracked-files=no', '--', '.')
+    n_files_changed = None if changed_files is None else len(changed_files.splitlines())
+    return CommitInfo(commit_hash=commit_hash, commit_date=commit_date, branch=branch or None, tag=tag or None,
+                      n_files_changed=n_files_changed)
 
 
 def _read_commit_of_archive(package_directory):

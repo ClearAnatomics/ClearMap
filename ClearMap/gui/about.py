@@ -16,7 +16,7 @@ class AboutInfo:
         :param documentation_url: URL to the documentation
         :param website_url: URL to the project website
         :param license_info: License text or short license description
-        :param commit_info: Optional git commit info (hash, date and branch)
+        :param commit_info: Optional commit of the code which runs, with its folder and its Python
         """
         self.software_name = software_name
         self.version = version
@@ -37,7 +37,7 @@ class AboutInfo:
 
         # Optional sections
         commit_id_section = (f"""
-        <div class="commit-id">Commit ID: {self.commit_info}</div>
+        <div class="commit-id">Running: {self.commit_info}</div>
         """) if self.commit_info else ""
 
         github_section = (f"""
