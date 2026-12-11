@@ -22,7 +22,7 @@ from ClearMap.config.config_adjusters.dict_ops import (try_get_item_recursive, s
                                                        del_item_recursive)
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
 from ClearMap.config.config_handler import ConfigHandler, ALTERNATIVES_REG, VERSION_SUFFIX
-from ClearMap.config.registration_channels import MOVING_OTHER
+from ClearMap.config.registration_channels import INTRINSICALLY_ALIGNED, MOVING_OTHER
 
 from ClearMap.gui.dialogs import RenameChannelsDialog, VerifyRenamingDialog
 from ClearMap.gui.dialog_helpers import get_directory_dlg
@@ -748,6 +748,13 @@ def migrate_vasculature_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config
     migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
 
 
+def migrate_registration_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict, sample_config: dict) -> None:
+    """3.0 wrote the moving_channel of a channel acquired with its partner with a space"""
+    for channel_config in merged.get('channels', {}).values():
+        if channel_config.get('moving_channel') == 'intrinsically aligned':
+            channel_config['moving_channel'] = INTRINSICALLY_ALIGNED
+
+
 def make_generic_3_0_to_3_1_converter(config_type: str,
                                       migration_func: Callable[[dict, dict, dict], None] | None = None):
     """
@@ -807,7 +814,8 @@ def make_generic_3_0_to_3_1_converter(config_type: str,
 
 convert_sample_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('sample')
 convert_stitching_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('stitching')
-convert_registration_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('registration')
+convert_registration_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
+    'registration', migration_func=migrate_registration_v3_0_to_v3_1)
 convert_cell_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('cell_map')
 convert_tract_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('tract_map')
 convert_colocalization_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('colocalization')
