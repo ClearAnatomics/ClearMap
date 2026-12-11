@@ -8,7 +8,7 @@ All the classes that define parameters or group thereof for the tabs of the grap
 import os
 import string
 from itertools import permutations
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 
@@ -411,6 +411,8 @@ class CellMapParams(UiParameter):
     background_correction_diameter: List[int]
     maxima_shape: int
     detection_threshold: int
+    relative_cut: Optional[float]
+    relative_cut_sigma: Optional[List[float]]
     cell_filter_size: List[int]
     cell_filter_intensity: List[int]
     voxelization_radii: List[int]
@@ -433,6 +435,8 @@ class CellMapParams(UiParameter):
             'background_correction_diameter': ['detection', 'background_correction', 'diameter'],
             'maxima_shape': ParamLink(['detection', 'maxima_detection', 'shape'], self.tab.maximaShape),
             'detection_threshold': ParamLink(['detection', 'shape_detection', 'threshold'], self.tab.detectionThreshold),
+            'relative_cut': ParamLink(['detection', 'shape_detection', 'relative_cut'], self.tab.relativeCutSinglet),
+            'relative_cut_sigma': ['detection', 'shape_detection', 'relative_cut_sigma'],
             'cell_filter_size': ParamLink(['cell_filtration', 'thresholds', 'size'], self.tab.cellFilterThresholdSizeDoublet),
             'cell_filter_intensity': ParamLink(['cell_filtration', 'thresholds', 'intensity'],
                                                self.tab.cellFilterThresholdIntensityDoublet,
@@ -456,6 +460,7 @@ class CellMapParams(UiParameter):
 
     def connect(self):
         self.tab.backgroundCorrectionDiameter.valueChanged.connect(self.handle_background_correction_diameter_changed)
+        self.tab.relativeCutSigmaTriplet.valueChangedConnect(self.handle_relative_cut_sigma_changed)
         self.tab.cellFilterThresholdIntensityDoublet.valueChangedConnect(self.handle_filter_intensity_changed)
         self.connect_simple_widgets()  # |TODO: automatise in parent class
 
@@ -482,6 +487,19 @@ class CellMapParams(UiParameter):
 
     def handle_background_correction_diameter_changed(self, val):
         self.config['detection']['background_correction']['diameter'] = self.background_correction_diameter
+
+    @property
+    def relative_cut_sigma(self):
+        return self.tab.relativeCutSigmaTriplet.getValue()
+
+    @relative_cut_sigma.setter
+    def relative_cut_sigma(self, sigma):
+        if isinstance(sigma, (int, float)):  # The detector applies a scalar sigma to every axis: so does the triplet
+            sigma = [sigma] * 3
+        self.tab.relativeCutSigmaTriplet.setValue(sigma)
+
+    def handle_relative_cut_sigma_changed(self, _):
+        self.config['detection']['shape_detection']['relative_cut_sigma'] = self.relative_cut_sigma
 
     @property
     def cell_filter_intensity(self):

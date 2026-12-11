@@ -513,3 +513,43 @@ Benchmark, h=17, duplicate seeds / cells lost per 100 cells, before -> after:
   Regional maxima are 3D, so even a per-plane window gives no per-plane
   duplicates (baseline 5x5x1: 123 per 100). dog_filter (5,5,3) with a 5x5x3
   window and DoG threshold 9.7 remains the best 3D setting (0 / 0.6-1.0).
+
+### Relative cut exposed in the GUI, 2026-12-11
+
+The cell map tab's Shape detection box gains two optional rows, each with a tick
+box that turns it on (unticked = None, the default):
+- Relative cut: the fraction (0.01-1, default 0.5), config key
+  detection.shape_detection.relative_cut.
+- Cut smoothing: the sigma per axis in pixels (default 0.5, 0.5, 0.2, about
+  1 um at 2x2x5 um voxels), config key relative_cut_sigma.
+The default cell map config has both keys as None; the GUI adds them to older
+sample configs from the defaults, and install_gui.sh merges them into
+~/.clearmap. CellDetector.run_cell_detection passes both to detect_cells, reading
+them with .get, so a config without them still runs with the cut off. The
+threshold still decides which maxima become cells: the cut only trims them.
+
+GUI defect found and fixed on the way: unticking an optional value did not write
+None to the config. The callback that writes the config runs on the tick box's
+stateChanged, before its toggled signal disables the spin boxes, so the value
+still read as enabled. Unticking the intensity filter in the cell filtration
+step kept the old range the same way. controls_enabled now reads the tick box
+when there is one; in every such widget of the .ui files the tick box enables
+all the spin boxes or text edits, so the result at rest is unchanged.
+
+Checks (PyQt5 5.15, offscreen): the new test tests/gui/test_optional_widgets.py
+fails for all three widgets without the fix and passes with it; through
+CellMapParams, ticking, unticking and loading a config set the keys as
+expected, and an older config gets them as None; run_cell_detection, with its
+heavy imports stubbed, passes the cut and sigma, None when off or missing.
+detect_cells itself is unchanged since its pipeline checks.
+
+Review follow-up (KennyTruong0303/ClearMap#2), 2026-12-11:
+- A scalar relative_cut_sigma, which the detector applies to every axis, set
+  only the X box on load: 1.0 over 0.5, 0.7, 0.2 loaded as [1.0, 0.7, 0.2] and
+  was saved so. CellMapParams now expands a scalar to three equal values.
+- Cut smoothing is greyed out while the relative cut is off, keeping its values.
+- The fraction and sigma boxes show three decimals and sigma goes up to 100 px,
+  so values such as 0.125 load and save unchanged.
+Tests: a load-save-reopen test from unequal axes with sigma 1.0, a round trip of
+0.125 / [0.125, 0.375, 50.0], the cut off saving None, and the greying out; the
+first three that check these fail without the changes. 9 tests pass.
