@@ -14,13 +14,15 @@ from packaging.version import Version
 import qdarkstyle
 from PyQt5.QtWidgets import QApplication, QDialog
 
-from ClearMap.IO.assets_constants import CHANNELS_ASSETS_TYPES_CONFIG
+from ClearMap.IO.assets_constants import CHANNELS_ASSETS_TYPES_CONFIG, CONTENT_TYPE_TO_PIPELINE
 from ClearMap.IO.FileUtils import Rename, apply_renames
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.versions import as_version
+from ClearMap.Utils.exceptions import ClearMapConfigError
 from ClearMap.config.config_adjusters.dict_ops import (try_get_item_recursive, set_item_recursive, has_item_recursive,
-                                                       del_item_recursive)
+                                                       del_item_recursive, normalize_json_compat)
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
+from ClearMap.config.config_adjusters.templates_resolver import vasculature_template_name
 from ClearMap.config.config_handler import ConfigHandler, ALTERNATIVES_REG, VERSION_SUFFIX
 from ClearMap.config.registration_channels import INTRINSICALLY_ALIGNED, MOVING_OTHER
 
@@ -718,33 +720,55 @@ def migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg: dict, merged: dict,
     del_item_recursive(merged, tracing_path + ['artery_trace_radius'])
 
 
-def migrate_vasculature_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict, sample_config: dict) -> None:
-    mappings = [
-        (['binarization', 'vessels', 'deep_fill'],
-         ['performance', 'binarization', 'channels', 'vessels', 'deep_fill', 'block_processing']),
-        (['binarization', 'arteries', 'deep_fill'],
-         ['performance', 'binarization', 'channels', 'large_vessels', 'deep_fill', 'block_processing']),
-    ]
+def data_types_of_the_channels_of_the_pipeline(sample_config: dict, pipeline: str) -> dict[str, str]:
+    return {channel: channel_config.get('data_type') for channel, channel_config in sample_config['channels'].items()
+            if CONTENT_TYPE_TO_PIPELINE.get(channel_config.get('data_type')) == pipeline}
 
-    for old_path, new_path in mappings:
-        # --- migrate values ---
-        if has_item_recursive(old_cfg, old_path):
-            size_max = try_get_item_recursive(old_cfg, old_path + ['size_max'], None)
-            overlap  = try_get_item_recursive(old_cfg, old_path + ['overlap'], None)
 
-            if size_max is not None:
-                set_item_recursive(merged, new_path + ['size_max'], size_max)
+def require_the_sample_config(sample_config: dict | None, *, section: str) -> dict:
+    if sample_config is None:
+        raise ClearMapConfigError(f'The upgrade of a {section} config from 3.0 needs the sample config of its '
+                                  f'experiment, to know its channels.')
+    return sample_config
 
-            if overlap is not None:
-                set_item_recursive(merged, new_path + ['overlap'], overlap)
 
-        # --- delete legacy keys from merged ---
-        del_item_recursive(merged, old_path + ['size_max'])
-        del_item_recursive(merged, old_path + ['overlap'])
+def migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                                  sample_config: dict | None) -> None:
+    """
+    3.0 kept the binarization of a vasculature channel at binarization.<channel>, its deep fill block sizes with it.
+    3.1 reads them at binarization.single_channels.<channel> and performance.binarization.single_channels.<channel>,
+    which start from the template of the data type of the channel.
+
+    Until the vasculature tab was opened, 3.0 had no entry per channel but one per data type: binarization.vessels,
+    and binarization.arteries for the arteries and the veins. A channel without an entry of its own takes that one.
+    """
+    sample_config = require_the_sample_config(sample_config, section='vasculature')
+    binarization_of_3_0 = normalize_json_compat(old_cfg.get('binarization', {}))
+    data_types_of_the_vasculature_channels = data_types_of_the_channels_of_the_pipeline(sample_config, 'TubeMap')
+
+    binarization_of_the_channels, binarization_performance_of_the_channels = {}, {}
+    for channel, data_type in data_types_of_the_vasculature_channels.items():
+        key_of_the_data_type_in_3_0 = 'vessels' if data_type == 'vessels' else 'arteries'
+        entry_of_3_0 = binarization_of_3_0.get(channel, binarization_of_3_0.get(key_of_the_data_type_in_3_0, {}))
+        binarization = deepcopy(entry_of_3_0)
+        deep_fill = binarization.get('deep_fill', {})
+        deep_fill_block_sizes = {key: deep_fill.pop(key) for key in ('size_max', 'overlap') if key in deep_fill}
+
+        template_name = vasculature_template_name(data_type)
+        binarization_of_the_channels[channel] = deep_merge(
+            deepcopy(default_cfg['binarization']['templates'][template_name]), binarization)
+        binarization_performance_of_the_channels[channel] = deep_merge(
+            deepcopy(default_cfg['performance']['binarization']['templates'][template_name]),
+            {'deep_fill': {'block_processing': deep_fill_block_sizes}})
+
+    merged['binarization'] = {key: value for key, value in merged['binarization'].items()
+                              if key == 'combined' or key not in binarization_of_3_0}
+    merged['binarization']['single_channels'] = binarization_of_the_channels
+    merged['performance']['binarization']['single_channels'] = binarization_performance_of_the_channels
 
 
 def migrate_vasculature_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config):
-    migrate_vasculature_performance_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
+    migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
     migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
 
 
@@ -821,8 +845,6 @@ convert_tract_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('tract_map')
 convert_colocalization_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('colocalization')
 convert_vasculature_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
     'vasculature', migration_func=migrate_vasculature_v3_0_to_v3_1)
-# convert_vasculature_3_0_to_3_1   = make_generic_3_0_to_3_1_converter(
-#     'vasculature', migration_func=migrate_vasculature_performance_v3_0_to_v3_1)
 convert_batch_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('batch_processing')
 convert_group_analysis_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('group_analysis')
 
