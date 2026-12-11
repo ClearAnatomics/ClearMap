@@ -8,6 +8,7 @@ The home folder is written ~: the description is unambiguous on the machine and 
 """
 import functools
 import platform
+import re
 import sys
 from pathlib import Path
 
@@ -29,7 +30,8 @@ def running_code_description() -> str:
     return f'ClearMap {__version__}, {running_code_details()}'
 
 
-def collapse_user(path) -> str:
-    """The path, with the home folder written ~ when the path is in it"""
-    path, home = Path(path), Path.home()
-    return str(Path('~') / path.relative_to(home)) if path.is_relative_to(home) else str(path)
+def collapse_user(text) -> str:
+    """The path, or every path in the text (e.g. a traceback), with the home folder written ~"""
+    home = re.escape(str(Path.home()))
+    home_folder_pattern = rf'{home}(?![\w.-])'  # Not followed by more of a folder name: /home/jdoe2 is not /home/jdoe
+    return re.sub(home_folder_pattern, '~', str(text))

@@ -45,10 +45,33 @@ def test_what_runs_is_what_was_described_first_even_if_the_clone_moves_on(monkey
     assert running_code_description() == first
 
 
-def test_the_home_folder_is_written_as_a_tilde_and_other_folders_as_they_are(monkeypatch, tmp_path):
+@pytest.fixture
+def home_of_jdoe(monkeypatch, tmp_path):
+    home = tmp_path / 'jdoe'
     for home_variable in ('HOME', 'USERPROFILE'):  # Path.home() reads HOME, or USERPROFILE on Windows
-        monkeypatch.setenv(home_variable, str(tmp_path / 'jdoe'))
+        monkeypatch.setenv(home_variable, str(home))
+    return home
+
+
+def test_the_home_folder_is_written_as_a_tilde_and_other_folders_as_they_are(home_of_jdoe, tmp_path):
 
     assert collapse_user(tmp_path / 'jdoe' / 'miniconda3' / 'bin' / 'python') == str(
         Path('~') / 'miniconda3' / 'bin' / 'python')
     assert collapse_user(tmp_path / 'opt' / 'python') == str(tmp_path / 'opt' / 'python')
+
+
+def test_the_home_folder_is_written_as_a_tilde_in_every_path_of_a_text(home_of_jdoe):
+    script = home_of_jdoe / 'miniforge3' / 'envs' / 'ClearMap' / 'app.py'
+    experiment = home_of_jdoe / 'data' / 'brain_1'
+    text = f'File "{script}", line 935, in _on_drop\nNo sample config in {experiment}'
+    script_from_the_home = Path('~') / 'miniforge3' / 'envs' / 'ClearMap' / 'app.py'
+    experiment_from_the_home = Path('~') / 'data' / 'brain_1'
+
+    assert collapse_user(text) == (f'File "{script_from_the_home}", line 935, in _on_drop\n'
+                                   f'No sample config in {experiment_from_the_home}')
+
+
+def test_a_folder_whose_name_starts_like_the_home_folder_is_kept_as_it_is(home_of_jdoe):
+    text = f'{home_of_jdoe}2/data and {home_of_jdoe}.old/data and {home_of_jdoe}_backup/data'
+
+    assert collapse_user(text) == text
