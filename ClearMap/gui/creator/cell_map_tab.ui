@@ -198,7 +198,7 @@
                      <bool>false</bool>
                     </property>
                     <property name="decimals">
-                     <number>2</number>
+                     <number>3</number>
                     </property>
                     <property name="minimum">
                      <double>0.01</double>
@@ -220,7 +220,7 @@
               <item row="2" column="0">
                <widget class="QLabel" name="label_24">
                 <property name="toolTip">
-                 <string>Smoothing (Gaussian sigma per axis, in pixels) of the image each cell's brightness is read from, so a single bright pixel does not set the cut. About 1 µm: 0.5, 0.5, 0.2 at 2 x 2 x 5 µm voxels. Untick to read the brightness at the seed pixel.</string>
+                 <string>Smoothing (Gaussian sigma per axis, in pixels) of the image each cell's brightness is read from, so a single bright pixel does not set the cut. About 1 µm: 0.5, 0.5, 0.2 at 2 x 2 x 5 µm voxels. Untick to read the brightness at the seed pixel. Used only with the relative cut.</string>
                 </property>
                 <property name="text">
                  <string>Cut smoothing</string>
@@ -229,8 +229,11 @@
               </item>
               <item row="2" column="1">
                <widget class="QFrame" name="relativeCutSigmaTriplet">
+                <property name="enabled">
+                 <bool>false</bool>
+                </property>
                 <property name="toolTip">
-                 <string>Smoothing (Gaussian sigma per axis, in pixels) of the image each cell's brightness is read from, so a single bright pixel does not set the cut. About 1 µm: 0.5, 0.5, 0.2 at 2 x 2 x 5 µm voxels. Untick to read the brightness at the seed pixel.</string>
+                 <string>Smoothing (Gaussian sigma per axis, in pixels) of the image each cell's brightness is read from, so a single bright pixel does not set the cut. About 1 µm: 0.5, 0.5, 0.2 at 2 x 2 x 5 µm voxels. Untick to read the brightness at the seed pixel. Used only with the relative cut.</string>
                 </property>
                 <property name="frameShape">
                  <enum>QFrame::StyledPanel</enum>
@@ -258,13 +261,13 @@
                      <string>px</string>
                     </property>
                     <property name="decimals">
-                     <number>2</number>
+                     <number>3</number>
                     </property>
                     <property name="minimum">
                      <double>0.0</double>
                     </property>
                     <property name="maximum">
-                     <double>20.0</double>
+                     <double>100.0</double>
                     </property>
                     <property name="singleStep">
                      <double>0.1</double>
@@ -283,13 +286,13 @@
                      <string>px</string>
                     </property>
                     <property name="decimals">
-                     <number>2</number>
+                     <number>3</number>
                     </property>
                     <property name="minimum">
                      <double>0.0</double>
                     </property>
                     <property name="maximum">
-                     <double>20.0</double>
+                     <double>100.0</double>
                     </property>
                     <property name="singleStep">
                      <double>0.1</double>
@@ -308,13 +311,13 @@
                      <string>px</string>
                     </property>
                     <property name="decimals">
-                     <number>2</number>
+                     <number>3</number>
                     </property>
                     <property name="minimum">
                      <double>0.0</double>
                     </property>
                     <property name="maximum">
-                     <double>20.0</double>
+                     <double>100.0</double>
                     </property>
                     <property name="singleStep">
                      <double>0.1</double>
@@ -1089,6 +1092,22 @@
    <sender>checkBox_3</sender>
    <signal>toggled(bool)</signal>
    <receiver>doubleSpinBox_4</receiver>
+   <slot>setEnabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>20</x>
+     <y>20</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>checkBox_2</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>relativeCutSigmaTriplet</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
     <hint type="sourcelabel">

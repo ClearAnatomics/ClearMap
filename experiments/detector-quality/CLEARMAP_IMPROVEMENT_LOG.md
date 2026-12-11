@@ -542,3 +542,14 @@ CellMapParams, ticking, unticking and loading a config set the keys as
 expected, and an older config gets them as None; run_cell_detection, with its
 heavy imports stubbed, passes the cut and sigma, None when off or missing.
 detect_cells itself is unchanged since its pipeline checks.
+
+Review follow-up (KennyTruong0303/ClearMap#2), 2026-12-11:
+- A scalar relative_cut_sigma, which the detector applies to every axis, set
+  only the X box on load: 1.0 over 0.5, 0.7, 0.2 loaded as [1.0, 0.7, 0.2] and
+  was saved so. CellMapParams now expands a scalar to three equal values.
+- Cut smoothing is greyed out while the relative cut is off, keeping its values.
+- The fraction and sigma boxes show three decimals and sigma goes up to 100 px,
+  so values such as 0.125 load and save unchanged.
+Tests: a load-save-reopen test from unequal axes with sigma 1.0, a round trip of
+0.125 / [0.125, 0.375, 50.0], the cut off saving None, and the greying out; the
+first three that check these fail without the changes. 9 tests pass.
