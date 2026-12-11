@@ -8,7 +8,8 @@ properties:
   clearmap_schema:  { type: integer }
   clearmap_version: { type: string }
 
-  verbosity: { type: string, enum: ["trace","debug","info","warn","error"] }
+  # The levels of the Preferences dialog (preferences_editor.ui), written in lower case
+  verbosity: { type: string, enum: ["trace", "debug", "info", "warning", "error", "fatal"] }
 
   n_processes_file_conv:      { $ref: "./typedefs.schema.yaml#/$defs/nProcessesType" }
   n_processes_stitching:      { $ref: "./typedefs.schema.yaml#/$defs/nProcessesType" }
