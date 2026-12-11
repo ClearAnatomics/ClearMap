@@ -358,10 +358,7 @@ def convert(cfg_path, *, prev_v: str | Version = '2.1', new_v: str | Version = '
     # Sample config is needed for alignment/processing conversions
     sample_cfg = None
     if scope == 'experiment' and cfg_type != 'sample':
-        cfg_loader = ConfigHandler(cfg_path.parent)
-        sample_cfg_path = cfg_loader.get_cfg_path('sample', must_exist=False)
-        if Path(sample_cfg_path).exists():
-            sample_cfg = read_cfg(sample_cfg_path)
+        sample_cfg = ConfigHandler(cfg_path.parent).get_cfg('sample', must_exist=False)
 
     current_path = cfg_path
 
