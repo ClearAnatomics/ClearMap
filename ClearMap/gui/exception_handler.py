@@ -36,7 +36,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QDialog, QFrame, QHBoxLayo
                              QSizePolicy, QStyle, QTextEdit, QVBoxLayout, QWidget)
 
 from ClearMap.Utils.exceptions import DISMISS, ClearMapException, Severity
-from ClearMap.Utils.running_code import running_code_description
+from ClearMap.Utils.running_code import collapse_user, running_code_description
 
 # ---------------------------------------------------------------------------
 # Severity → visual mapping
@@ -227,11 +227,14 @@ class ExceptionDialog(QDialog):
 # ---------------------------------------------------------------------------
 
 def technical_details(exc: BaseException) -> str:
-    """The details of the error dialog, which users copy into a bug report: the error and its traceback"""
+    """
+    The details of the error dialog, which users copy into a bug report: the error and its traceback, with the home
+    folder written ~ (as in the description of what runs)
+    """
     traceback_text = ''
     if exc.__traceback__:
         traceback_text = ''.join(tb_module.format_exception(type(exc), exc, exc.__traceback__))
-    return f'{type(exc).__name__}: {exc}\n\n{traceback_text}'
+    return collapse_user(f'{type(exc).__name__}: {exc}\n\n{traceback_text}')
 
 
 def handle_exception(exc: Exception, parent: QWidget | None = None, context: str = '') -> str:

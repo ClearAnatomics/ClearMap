@@ -3,6 +3,8 @@ The technical details of the error dialog are what users copy into a bug report:
 start with which ClearMap runs (version, commit, folder, Python), unless the user unticks the box which asks to
 include it.
 """
+import importlib.util
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -28,6 +30,27 @@ def test_the_details_give_the_error_then_its_traceback(raised_error):
 
     assert details.startswith(f'ClearMapException: {ERROR_MESSAGE}\n\nTraceback')
     assert 'raised_error' in details  # The function which raised
+
+
+def test_the_details_write_the_home_folder_as_a_tilde_in_the_error_and_in_the_traceback(monkeypatch, tmp_path):
+    home = tmp_path / 'jdoe'
+    for home_variable in ('HOME', 'USERPROFILE'):  # Path.home() reads HOME, or USERPROFILE on Windows
+        monkeypatch.setenv(home_variable, str(home))
+    experiment = home / 'data' / 'brain_1'
+    module_in_the_home = home / 'miniforge3' / 'envs' / 'ClearMap' / 'opening.py'
+    module_in_the_home.parent.mkdir(parents=True)
+    module_in_the_home.write_text(f'def open_experiment():\n    raise FileNotFoundError("{experiment}")\n')
+    spec = importlib.util.spec_from_file_location('opening', module_in_the_home)
+    opening = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(opening)
+    try:
+        opening.open_experiment()
+    except FileNotFoundError as error:
+        details = technical_details(error)
+
+    assert str(home) not in details
+    assert details.startswith(f'FileNotFoundError: {Path("~") / "data" / "brain_1"}\n\nTraceback')
+    assert str(Path('~') / 'miniforge3' / 'envs' / 'ClearMap' / 'opening.py') in details
 
 
 def test_an_error_which_was_never_raised_has_no_traceback():
