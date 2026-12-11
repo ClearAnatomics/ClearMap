@@ -69,6 +69,29 @@ def labeled_pixels_from_centers(centers, weights, shape):
 
     return out
 
+def seed_pixels(seeds):
+    """
+    Integer pixel coordinates of seeds.
+
+    Fractional coordinates, such as the centers of mass of the maxima found with
+    an h-max transform, are truncated, as the voxelization previously used for
+    the seeds did. Integer coordinates are returned as they are.
+
+    Arguments
+    ---------
+    seeds : array
+        Seed coordinates, one row per seed.
+
+    Returns
+    -------
+    pixels : array
+        Integer seed coordinates.
+    """
+    points = np.asarray(seeds)
+    if not np.issubdtype(points.dtype, np.integer):
+        points = np.trunc(points).astype(int)
+    return points
+
 # For python < 3.11
 # def labeled_pixels_from_centers(centers,weights,shape):
 #     """label the pixels specify by the centers with the weights.
@@ -145,7 +168,8 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     if seeds_as_labels:
         peaks = seeds
     else:
-        peaks = labeled_pixels_from_centers(seeds, np.arange(1, seeds.shape[0]+1), source.shape)
+        # The centers of the maxima found with h_max are fractional: the seeds are the pixels they fall in
+        peaks = labeled_pixels_from_centers(seed_pixels(seeds), np.arange(1, seeds.shape[0]+1), source.shape)
 
     # We check that source has no 0 value otherwise the map source -> -source is not necessarily decreasing, e.g. for source.dtype=uint16.
     if np.any(source == 0) and np.issubdtype(source.dtype,np.unsignedinteger):
