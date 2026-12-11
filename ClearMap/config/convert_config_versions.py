@@ -833,7 +833,8 @@ def performance_of_3_0_shared_by_the_channels(old_cfg: dict, performance_key: st
                                               sample_config: dict | None) -> dict | None:
     """
     The performance 3.0 kept in each channel, or pair of channels, of a section, and 3.1 keeps once for the section:
-    that of the first channel of the sample, with a warning when the others differ. None if no channel has one.
+    that of the first channel of the section which is in the sample, with a warning when the others differ. None if
+    no channel has one.
     """
     channels_of_the_sample = set(sample_config['channels']) if sample_config is not None else None
     performance_of_the_channels = {}
@@ -845,8 +846,9 @@ def performance_of_3_0_shared_by_the_channels(old_cfg: dict, performance_key: st
     if not performance_of_the_channels:
         return None
 
-    (channel_kept, performance), *other_channels = performance_of_the_channels.items()
-    channels_which_differ = [channel for channel, other_performance in other_channels
+    channel_kept = list(performance_of_the_channels)[0]
+    performance = performance_of_the_channels[channel_kept]
+    channels_which_differ = [channel for channel, other_performance in performance_of_the_channels.items()
                              if other_performance != performance]
     if channels_which_differ:
         warnings.warn(f'The {section} channels of 3.0 had different {performance_key}, 3.1 has one for all the '
