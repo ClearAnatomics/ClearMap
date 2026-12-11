@@ -1,0 +1,106 @@
+"""
+An experiment of ClearMap 3.0, in the format 3.0 wrote, and its upgrade to 3.1 as the GUI runs it (without a dialog).
+
+The vasculature channels are not named after their data type, as in a real experiment: 3.0 keyed some of their
+settings by channel name and some by data type.
+"""
+from pathlib import Path
+
+import yaml
+
+from ClearMap.config.convert_config_versions import ExperimentUpgrade_3_0_to_3_1
+
+VESSELS_CHANNEL = 'vasc'
+ARTERIES_CHANNEL = 'art'
+VESSELS_RESOLUTION = (3.25, 3.25, 6.0)
+
+SAMPLE_OF_3_0 = f"""clearmap_version = '3.0.0'
+base_directory = ''
+sample_id = 'brain_1'
+use_id_as_prefix = False
+default_tile_extension = ['.ome.tif', '.ome.npy']
+comments = ''
+[channels]
+    [[{VESSELS_CHANNEL}]]
+        data_type = 'vessels'
+        extension = '.ome.tif'
+        path = 'vasc/Z<Z,4>.ome.tif'
+        resolution = {list(VESSELS_RESOLUTION)}
+        orientation = (1, 2, 3)
+        comments = ''
+        slicing = {{'x': None, 'y': None, 'z': None}}
+    [[{ARTERIES_CHANNEL}]]
+        data_type = 'arteries'
+        extension = '.ome.tif'
+        path = 'art/Z<Z,4>.ome.tif'
+        resolution = {list(VESSELS_RESOLUTION)}
+        orientation = (1, 2, 3)
+        comments = ''
+        slicing = {{'x': None, 'y': None, 'z': None}}
+"""
+
+
+def binarization_entry_of_3_0(*, clip_range: tuple[int, int], threshold: int | None, smooth: bool,
+                              deep_fill_size_max: int, deep_fill_overlap: int, resample_factor: int) -> str:
+    return f"""
+        [[[binarize]]]
+            run = True
+            clip_range = {list(clip_range)}
+            threshold = {threshold}
+        [[[smooth]]]
+            run = {smooth}
+        [[[binary_fill]]]
+            run = True
+        [[[deep_fill]]]
+            run = True
+            size_max = {deep_fill_size_max}
+            overlap = {deep_fill_overlap}
+            resample_factor = {resample_factor}"""
+
+
+def vasculature_of_3_0(binarization_entries: dict[str, str], *, is_default: bool,
+                       restrictive_vein_radius: float = 6) -> str:
+    """The vasculature config of 3.0, with the given entries of its binarization, keyed as 3.0 keyed them"""
+    entries = ''.join(f'\n    [[{key}]]{entry}' for key, entry in binarization_entries.items())
+    return f"""clearmap_version = '3.0.0'
+is_default = {is_default}
+[binarization]{entries}
+    [[combined]]
+        binary_fill = True
+        compress = False
+[graph_construction]
+    skeletonize = True
+    build = True
+    clean = True
+    reduce = True
+    transform = True
+    annotate = True
+    use_arteries = True
+[vessel_type_postprocessing]
+    [[pre_filtering]]
+        vein_intensity_range_on_arteries_ch = (0, 2500)
+        restrictive_vein_radius = {restrictive_vein_radius}
+        permissive_vein_radius = 6.5
+        final_vein_radius = 5
+        arteries_min_radius = 2
+    [[tracing]]
+        max_arteries_iterations = 5
+        max_veins_iterations = 5
+    [[capillaries_removal]]
+        min_artery_size = 30
+        min_vein_size = 30
+"""
+
+
+def upgraded_experiment_of_3_0(folder: Path, configs_of_3_0: dict[str, str]) -> dict[str, dict]:
+    """
+    Write the configs of a 3.0 experiment (file name: content), upgrade it to 3.1, and return the configs the upgrade
+    wrote (section name: content)
+    """
+    folder.mkdir()
+    for file_name, content in configs_of_3_0.items():
+        (folder / file_name).write_text(content, encoding='utf-8')
+
+    ExperimentUpgrade_3_0_to_3_1(folder, app=None).run()
+
+    return {path.stem: yaml.safe_load(path.read_text(encoding='utf-8')) for path in folder.glob('*.yml')}

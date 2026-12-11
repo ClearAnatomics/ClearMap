@@ -868,10 +868,11 @@ class ExperimentUpgrade_3_0_to_3_1(ExperimentConfigConverter):
             'group_analysis': convert_group_analysis_3_0_to_3_1,
         }
 
+        sample_config = self.cfg_loader.get_cfg('sample', must_exist=False)
         for name, func in converters.items():
             cfg_path = self.cfg_loader.get_cfg_path(name, must_exist=False)
             if cfg_path and Path(cfg_path).exists():
-                func(cfg_path)
+                func(cfg_path, sample_config=sample_config)
 
 @project_converter('3.0', '3.1')
 def convert_3_0_to_3_1(main_folder: str | Path = '', create_app: bool = True):
