@@ -8,7 +8,7 @@ All the classes that define parameters or group thereof for the tabs of the grap
 import os
 import string
 from itertools import permutations
-from typing import List
+from typing import List, Optional
 
 import numpy as np
 
@@ -411,6 +411,8 @@ class CellMapParams(UiParameter):
     background_correction_diameter: List[int]
     maxima_shape: int
     detection_threshold: int
+    relative_cut: Optional[float]
+    relative_cut_sigma: Optional[List[float]]
     cell_filter_size: List[int]
     cell_filter_intensity: List[int]
     voxelization_radii: List[int]
@@ -433,6 +435,9 @@ class CellMapParams(UiParameter):
             'background_correction_diameter': ['detection', 'background_correction', 'diameter'],
             'maxima_shape': ParamLink(['detection', 'maxima_detection', 'shape'], self.tab.maximaShape),
             'detection_threshold': ParamLink(['detection', 'shape_detection', 'threshold'], self.tab.detectionThreshold),
+            'relative_cut': ParamLink(['detection', 'shape_detection', 'relative_cut'], self.tab.relativeCutSinglet),
+            'relative_cut_sigma': ParamLink(['detection', 'shape_detection', 'relative_cut_sigma'],
+                                            self.tab.relativeCutSigmaTriplet),
             'cell_filter_size': ParamLink(['cell_filtration', 'thresholds', 'size'], self.tab.cellFilterThresholdSizeDoublet),
             'cell_filter_intensity': ParamLink(['cell_filtration', 'thresholds', 'intensity'],
                                                self.tab.cellFilterThresholdIntensityDoublet,

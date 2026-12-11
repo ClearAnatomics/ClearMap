@@ -307,6 +307,9 @@ class CellDetector(TabProcessor):
         cell_detection_param['maxima_detection']['shape'] = self.processing_config['detection']['maxima_detection']['shape']
         cell_detection_param['intensity_detection']['measure'] = ['source']
         cell_detection_param['shape_detection']['threshold'] = self.processing_config['detection']['shape_detection']['threshold']
+        shape_config = self.processing_config['detection']['shape_detection']
+        cell_detection_param['shape_detection']['relative_cut'] = shape_config.get('relative_cut')  # None in older configs
+        cell_detection_param['shape_detection']['relative_cut_sigma'] = shape_config.get('relative_cut_sigma')
         if tuning:
             clearmap_io.delete_file(self.workspace.filename('cells', postfix='bkg'))
             cell_detection_param['background_correction']['save'] = self.workspace.filename('cells', postfix='bkg')

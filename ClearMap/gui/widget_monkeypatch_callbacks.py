@@ -108,6 +108,11 @@ def connect_text_changed(instance, callback):
 
 
 def controls_enabled(instance):
+    check_box = get_check_box(instance)
+    if check_box is not None:
+        # The check box enables the controls through its toggled signal, which fires after stateChanged:
+        # read from the stateChanged callbacks, the controls' enabled state is still the old one.
+        return check_box.isChecked()
     if instance.findChildren(QSpinBox) or instance.findChildren(QDoubleSpinBox):
         spin_boxes = get_sorted_spin_boxes(instance)
         return spin_boxes[0].isEnabled()
