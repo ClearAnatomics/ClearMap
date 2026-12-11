@@ -13,30 +13,34 @@ from ClearMap.config.convert_config_versions import ExperimentUpgrade_3_0_to_3_1
 VESSELS_CHANNEL = 'vasc'
 ARTERIES_CHANNEL = 'art'
 VESSELS_RESOLUTION = (3.25, 3.25, 6.0)
+MYELIN_CHANNELS = ('mbp', 'plp')
+CELLS_CHANNELS = ('cfos', 'ki67')
 
+
+def channel_of_3_0(name: str, data_type: str, resolution: tuple[float, float, float]) -> str:
+    return f"""
+    [[{name}]]
+        data_type = '{data_type}'
+        extension = '.ome.tif'
+        path = '{name}/Z<Z,4>.ome.tif'
+        resolution = {list(resolution)}
+        orientation = (1, 2, 3)
+        comments = ''
+        slicing = {{'x': None, 'y': None, 'z': None}}"""
+
+
+CHANNELS_OF_3_0 = ''.join([
+    channel_of_3_0(VESSELS_CHANNEL, 'vessels', VESSELS_RESOLUTION),
+    channel_of_3_0(ARTERIES_CHANNEL, 'arteries', VESSELS_RESOLUTION),
+    *(channel_of_3_0(channel, 'myelin', (1.625, 1.625, 2.0)) for channel in MYELIN_CHANNELS),
+    *(channel_of_3_0(channel, 'nuclei', (1.625, 1.625, 2.0)) for channel in CELLS_CHANNELS)])
 SAMPLE_OF_3_0 = f"""clearmap_version = '3.0.0'
 base_directory = ''
 sample_id = 'brain_1'
 use_id_as_prefix = False
 default_tile_extension = ['.ome.tif', '.ome.npy']
 comments = ''
-[channels]
-    [[{VESSELS_CHANNEL}]]
-        data_type = 'vessels'
-        extension = '.ome.tif'
-        path = 'vasc/Z<Z,4>.ome.tif'
-        resolution = {list(VESSELS_RESOLUTION)}
-        orientation = (1, 2, 3)
-        comments = ''
-        slicing = {{'x': None, 'y': None, 'z': None}}
-    [[{ARTERIES_CHANNEL}]]
-        data_type = 'arteries'
-        extension = '.ome.tif'
-        path = 'art/Z<Z,4>.ome.tif'
-        resolution = {list(VESSELS_RESOLUTION)}
-        orientation = (1, 2, 3)
-        comments = ''
-        slicing = {{'x': None, 'y': None, 'z': None}}
+[channels]{CHANNELS_OF_3_0}
 """
 
 

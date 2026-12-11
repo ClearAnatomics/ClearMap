@@ -21,6 +21,7 @@ from ClearMap.Utils.versions import as_version
 from ClearMap.Utils.exceptions import ClearMapConfigError
 from ClearMap.config.config_adjusters.dict_ops import (try_get_item_recursive, set_item_recursive, has_item_recursive,
                                                        del_item_recursive, normalize_json_compat)
+from ClearMap.config.compound_keys import compound_channel_parts
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
 from ClearMap.config.config_adjusters.templates_resolver import vasculature_template_name
 from ClearMap.config.config_handler import ConfigHandler, ALTERNATIVES_REG, VERSION_SUFFIX
@@ -767,6 +768,69 @@ def migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg: dict, merged: dict, d
     merged['performance']['binarization']['single_channels'] = binarization_performance_of_the_channels
 
 
+def performance_of_3_0_shared_by_the_channels(old_cfg: dict, performance_key: str, *, section: str,
+                                              sample_config: dict | None) -> dict | None:
+    """
+    The performance 3.0 kept in each channel, or pair of channels, of a section, and 3.1 keeps once for the section:
+    that of the first channel of the sample, with a warning when the others differ. None if no channel has one.
+    """
+    channels_of_the_sample = set(sample_config['channels']) if sample_config is not None else None
+    performance_of_the_channels = {}
+    for channel_key, channel_config in old_cfg.get('channels', {}).items():
+        channels = compound_channel_parts(channel_key) or (channel_key,)
+        is_in_the_sample = channels_of_the_sample is None or set(channels) <= channels_of_the_sample
+        if is_in_the_sample and performance_key in channel_config:
+            performance_of_the_channels[channel_key] = normalize_json_compat(channel_config[performance_key])
+    if not performance_of_the_channels:
+        return None
+
+    (channel_kept, performance), *other_channels = performance_of_the_channels.items()
+    channels_which_differ = [channel for channel, other_performance in other_channels
+                             if other_performance != performance]
+    if channels_which_differ:
+        warnings.warn(f'The {section} channels of 3.0 had different {performance_key}, 3.1 has one for all the '
+                      f'channels: the upgrade keeps that of {channel_kept}, not that of '
+                      f'{", ".join(channels_which_differ)}.')
+    return performance
+
+
+def migrate_tract_map_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                               sample_config: dict | None) -> None:
+    """3.0 kept the performance of the tract map in each channel (parallel_params), 3.1 once in performance"""
+    parallel_params = performance_of_3_0_shared_by_the_channels(old_cfg, 'parallel_params', section='tract_map',
+                                                                sample_config=sample_config)
+    for channel_config in merged.get('channels', {}).values():
+        channel_config.pop('parallel_params', None)
+    if parallel_params is None:
+        return
+
+    paths_in_3_1 = {  # n_processes_resampling is left out: the tract map of 3.0 did not read it
+        'n_processes_binarization': [['binarization', 'n_processes']],
+        'n_processes_where': [['where', 'n_processes']],
+        'n_processes_transform': [['transform', 'block_processing', 'n_processes']],
+        'n_processes_label': [['label', 'block_processing', 'n_processes']],
+        'min_point_list_size': [['transform', 'block_processing', 'size_min'],
+                                ['label', 'block_processing', 'size_min']],
+        'max_point_list_size': [['transform', 'block_processing', 'size_max'],
+                                ['label', 'block_processing', 'size_max']],
+    }
+    for key_of_3_0, paths in paths_in_3_1.items():
+        if key_of_3_0 in parallel_params:
+            for path in paths:
+                set_item_recursive(merged, ['performance', *path], parallel_params[key_of_3_0])
+
+
+def migrate_colocalization_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                                    sample_config: dict | None) -> None:
+    """3.0 kept the performance of the colocalization in each pair of channels, 3.1 once in performance"""
+    performance = performance_of_3_0_shared_by_the_channels(old_cfg, 'performance', section='colocalization',
+                                                             sample_config=sample_config)
+    for channel_config in merged.get('channels', {}).values():
+        channel_config.pop('performance', None)
+    if performance is not None:
+        deep_merge(merged.setdefault('performance', {}), performance)
+
+
 def migrate_vasculature_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config):
     migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
     migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
@@ -841,8 +905,10 @@ convert_stitching_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('stitching')
 convert_registration_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
     'registration', migration_func=migrate_registration_v3_0_to_v3_1)
 convert_cell_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('cell_map')
-convert_tract_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('tract_map')
-convert_colocalization_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('colocalization')
+convert_tract_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
+    'tract_map', migration_func=migrate_tract_map_performance_v3_0_to_v3_1)
+convert_colocalization_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
+    'colocalization', migration_func=migrate_colocalization_performance_v3_0_to_v3_1)
 convert_vasculature_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
     'vasculature', migration_func=migrate_vasculature_v3_0_to_v3_1)
 convert_batch_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('batch_processing')
