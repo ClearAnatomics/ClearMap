@@ -6,8 +6,10 @@ settings by channel name and some by data type.
 """
 from pathlib import Path
 
+import pytest
 import yaml
 
+from ClearMap.config.config_handler import ConfigHandler
 from ClearMap.config.convert_config_versions import ExperimentUpgrade_3_0_to_3_1
 
 VESSELS_CHANNEL = 'vasc'
@@ -96,15 +98,26 @@ is_default = {is_default}
 """
 
 
-def upgraded_experiment_of_3_0(folder: Path, configs_of_3_0: dict[str, str]) -> dict[str, dict]:
+def upgraded_experiment_of_3_0(folder: Path, configs_of_3_0: dict[str, str], *,
+                               machine_config_of_3_0: str | None = None) -> dict[str, dict]:
     """
     Write the configs of a 3.0 experiment (file name: content), upgrade it to 3.1, and return the configs the upgrade
-    wrote (section name: content)
+    wrote (section name: content).
+
+    The user config folder is a new one, never the one of whoever runs the tests: it holds the machine config of 3.0
+    if one is given, where 3.0 wrote it.
     """
     folder.mkdir()
     for file_name, content in configs_of_3_0.items():
         (folder / file_name).write_text(content, encoding='utf-8')
+    user_config_folder = folder.parent / 'user_config'
+    user_config_folder.mkdir()
+    if machine_config_of_3_0 is not None:
+        (user_config_folder / 'machine_params_v3_0.cfg').write_text(machine_config_of_3_0, encoding='utf-8')
 
-    ExperimentUpgrade_3_0_to_3_1(folder, app=None).run()
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(ConfigHandler, 'user_defaults_dir', user_config_folder)
+        monkeypatch.setattr(ConfigHandler, 'user_global_dir', user_config_folder / 'config')
+        ExperimentUpgrade_3_0_to_3_1(folder, app=None).run()
 
     return {path.stem: yaml.safe_load(path.read_text(encoding='utf-8')) for path in folder.glob('*.yml')}

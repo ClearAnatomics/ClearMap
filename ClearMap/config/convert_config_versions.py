@@ -726,11 +726,75 @@ def data_types_of_the_channels_of_the_pipeline(sample_config: dict, pipeline: st
             if CONTENT_TYPE_TO_PIPELINE.get(channel_config.get('data_type')) == pipeline}
 
 
+def performance_of_the_machine_config_of_3_0() -> dict:
+    """
+    The performance 3.0 kept in the machine config, which 3.1 keeps in the experiment configs. Empty without a
+    machine config of 3.0: 3.1 does not carry it over to its own.
+    """
+    machine_config_of_3_0_path = ConfigHandler.get_global_path('machine', must_exist=False, version='3.0')
+    if not machine_config_of_3_0_path.exists():
+        return {}
+    machine_config_of_3_0 = read_cfg(machine_config_of_3_0_path)
+    performance_keys = ('n_processes_file_conv', 'n_processes_stitching', 'n_processes_resampling',
+                        'n_processes_cell_detection', 'n_processes_binarization',
+                        'detection_chunk_size_min', 'detection_chunk_size_max', 'detection_chunk_overlap')
+    return {key: machine_config_of_3_0[key] for key in performance_keys if key in machine_config_of_3_0}
+
+
+def block_processing_of_the_machine_config_of_3_0(n_processes_key: str) -> dict:
+    """The block processing of a step of 3.0: its processes, and the detection chunks which all the steps shared"""
+    performance = performance_of_the_machine_config_of_3_0()
+    keys_in_3_1 = {n_processes_key: 'n_processes', 'detection_chunk_size_min': 'size_min',
+                   'detection_chunk_size_max': 'size_max', 'detection_chunk_overlap': 'overlap'}
+    return {key_in_3_1: performance[key_of_3_0] for key_of_3_0, key_in_3_1 in keys_in_3_1.items()
+            if key_of_3_0 in performance}
+
+
 def require_the_sample_config(sample_config: dict | None, *, section: str) -> dict:
     if sample_config is None:
         raise ClearMapConfigError(f'The upgrade of a {section} config from 3.0 needs the sample config of its '
                                   f'experiment, to know its channels.')
     return sample_config
+
+
+def migrate_stitching_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                               sample_config: dict | None) -> None:
+    """3.0 kept the processes of the file conversion and of the stitching in the machine config"""
+    performance = performance_of_the_machine_config_of_3_0()
+    for key_of_3_0, path in {'n_processes_file_conv': ['performance', 'file_conversion', 'n_processes'],
+                             'n_processes_stitching': ['performance', 'stitching', 'n_processes']}.items():
+        if key_of_3_0 in performance:
+            set_item_recursive(merged, path, performance[key_of_3_0])
+
+
+def migrate_registration_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                                  sample_config: dict | None) -> None:
+    """3.0 kept the processes of the resampling in the machine config"""
+    performance = performance_of_the_machine_config_of_3_0()
+    if 'n_processes_resampling' in performance:
+        set_item_recursive(merged, ['performance', 'resampling', 'n_processes'], performance['n_processes_resampling'])
+
+
+def migrate_cell_map_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                              sample_config: dict | None) -> None:
+    """3.0 kept the block processing of the cell detection in the machine config, 3.1 in each channel"""
+    block_processing = block_processing_of_the_machine_config_of_3_0('n_processes_cell_detection')
+    if not block_processing:
+        return
+    sample_config = require_the_sample_config(sample_config, section='cell_map')
+    performance_of_the_channels = merged.setdefault('performance', {}).setdefault('channels', {})
+    for channel in data_types_of_the_channels_of_the_pipeline(sample_config, 'CellMap'):
+        performance = performance_of_the_channels.setdefault(
+            channel, deepcopy(default_cfg['performance']['templates']['channel']))
+        deep_merge(performance, {'detection': {'block_processing': block_processing}})
+
+
+def migrate_vasculature_binarize_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
+                                                          sample_config: dict | None) -> None:
+    """3.0 kept the block processing of the binarize step in the machine config, 3.1 in each channel"""
+    block_processing = block_processing_of_the_machine_config_of_3_0('n_processes_binarization')
+    for performance in merged['performance']['binarization'].get('single_channels', {}).values():
+        deep_merge(performance, {'binarize': {'block_processing': block_processing}})
 
 
 def migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict,
@@ -833,14 +897,19 @@ def migrate_colocalization_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict,
 
 def migrate_vasculature_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config):
     migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
+    migrate_vasculature_binarize_performance_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
     migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
 
 
 def migrate_registration_v3_0_to_v3_1(old_cfg: dict, merged: dict, default_cfg: dict, sample_config: dict) -> None:
-    """3.0 wrote the moving_channel of a channel acquired with its partner with a space"""
+    """
+    3.0 wrote the moving_channel of a channel acquired with its partner with a space, and kept the processes of the
+    resampling in the machine config
+    """
     for channel_config in merged.get('channels', {}).values():
         if channel_config.get('moving_channel') == 'intrinsically aligned':
             channel_config['moving_channel'] = INTRINSICALLY_ALIGNED
+    migrate_registration_performance_v3_0_to_v3_1(old_cfg, merged, default_cfg, sample_config)
 
 
 def make_generic_3_0_to_3_1_converter(config_type: str,
@@ -901,10 +970,12 @@ def make_generic_3_0_to_3_1_converter(config_type: str,
 
 
 convert_sample_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('sample')
-convert_stitching_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('stitching')
+convert_stitching_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
+    'stitching', migration_func=migrate_stitching_performance_v3_0_to_v3_1)
 convert_registration_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
     'registration', migration_func=migrate_registration_v3_0_to_v3_1)
-convert_cell_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter('cell_map')
+convert_cell_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
+    'cell_map', migration_func=migrate_cell_map_performance_v3_0_to_v3_1)
 convert_tract_map_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
     'tract_map', migration_func=migrate_tract_map_performance_v3_0_to_v3_1)
 convert_colocalization_3_0_to_3_1 = make_generic_3_0_to_3_1_converter(
