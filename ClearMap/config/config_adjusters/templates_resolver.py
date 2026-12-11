@@ -56,6 +56,11 @@ def require_dict(parent: Mapping[str, Any], key: str, *, path: tuple[str, ...] =
     return v
 
 
+def vasculature_template_name(data_type: str | None) -> str:
+    """The template of the vasculature binarization, and of its performance, for a channel of this data type"""
+    return 'vessels_template' if data_type == 'vessels' else 'large_vessels_template'
+
+
 @dataclass(frozen=True)
 class RunFacts:
     """
@@ -400,13 +405,11 @@ class ExperimentTemplatesResolver(TemplateResolverBase):
         return self._sm.get_channels_by_pipeline('TubeMap', as_list=True)
 
     def vasculature_binarization_template(self, channel: str) -> Dict[str, Any]:
-        # Select template by data type
-        tpl_chan_k = 'vessels_template' if self._sm.data_type(channel) == 'vessels' else 'large_vessels_template'
+        tpl_chan_k = vasculature_template_name(self._sm.data_type(channel))
         return self._require_template_dict(section='vasculature', kind=TemplateKind.CHANNELS, key=tpl_chan_k)
 
     def vasculature_perf_binarization_template(self, channel: str) -> Dict[str, Any]:
-        # Select template by data type
-        tpl_chan_k = 'vessels_template' if self._sm.data_type(channel) == 'vessels' else 'large_vessels_template'
+        tpl_chan_k = vasculature_template_name(self._sm.data_type(channel))
         return self._require_template_dict(section='vasculature', kind=TemplateKind.PERF, key=tpl_chan_k)
 
 
