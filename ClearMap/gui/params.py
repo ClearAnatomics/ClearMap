@@ -1307,6 +1307,8 @@ class ChannelCellMapParams(ChannelUiParameter, OrthoviewerSlicingMixin):
     maxima_shape: int
     h_max: int | None
     detection_threshold: int
+    relative_cut: float | None
+    relative_cut_sigma: List[float] | None
     cell_filter_size: List[int]
     cell_filter_intensity: List[int]
     distance_from_surface_px: int
@@ -1340,6 +1342,12 @@ class ChannelCellMapParams(ChannelUiParameter, OrthoviewerSlicingMixin):
             'h_max': ParamLink(['detection', 'maxima_detection', 'h_max'], self.tab.hMaxSinglet,
                                default=None, missing_ok=True),
             'detection_threshold': ParamLink(['detection', 'shape_detection', 'threshold'], self.tab.detectionThreshold),
+            'relative_cut': ParamLink(['detection', 'shape_detection', 'relative_cut'], self.tab.relativeCutSinglet,
+                                      default=None, missing_ok=True),
+            # The detector applies a scalar sigma to every axis: so does the triplet
+            'relative_cut_sigma': ParamLink(['detection', 'shape_detection', 'relative_cut_sigma'],
+                                            self.tab.relativeCutSigmaTriplet, default=None, missing_ok=True,
+                                            cast_to_ui=lambda v: [v] * 3 if isinstance(v, (int, float)) else v),
             'cell_filter_size': ParamLink(['cell_filtration', 'thresholds', 'size'], self.tab.cellFilterThresholdSizeDoublet),
             'cell_filter_intensity': VectorLink(['cell_filtration', 'thresholds', 'intensity'],
                                                  self.tab.cellFilterThresholdIntensityDoublet,

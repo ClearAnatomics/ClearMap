@@ -18,6 +18,8 @@ import numpy as np
 import scipy.ndimage.measurements as ndm
 import scipy.ndimage.filters as ndf
 
+import skimage.morphology
+
 import ClearMap.ImageProcessing.grey_reconstruction as gr
 
 import ClearMap.Utils.Timer as tmr
@@ -75,7 +77,40 @@ def local_max(source, shape=5):
         shape = (shape,) * source.ndim
 
     return ndf.maximum_filter(source, size=shape) == source
-    
+
+
+def local_max_of_peaks(source, shape=5):
+    """
+    Calculates the local maxima among the peaks of an image
+
+    A peak is a regional maximum: a plateau that no higher pixel touches. A
+    pixel is kept if it lies on a peak and no other peak within the window is
+    higher. Unlike :func:`local_max`, a peak is compared with other peaks only,
+    not with the slopes of brighter neighbours.
+
+    Arguments
+    ---------
+    source : array
+        Input image, e.g. an h-max transformed image.
+    shape : int, tuple or None
+        Shape of the volume to search for maxima. If None, keep all peaks.
+
+    Returns
+    -------
+    local_max : array
+        Mask that is True at the local maxima among the peaks.
+    """
+    peaks = skimage.morphology.local_maxima(source, connectivity=source.ndim, allow_borders=True).astype(bool)
+
+    if shape is None:
+        return peaks
+
+    if not isinstance(shape, tuple):
+        shape = (shape,) * source.ndim
+
+    tops = np.where(peaks, source, -np.inf)
+    return peaks & (ndf.maximum_filter(tops, size=shape) == tops)
+
 
 def extended_max(source, h_max=0):
     """
@@ -136,11 +171,12 @@ def find_maxima(source, h_max=None, shape=5, threshold=None, verbose=None):
     Notes
     -----
     This routine performs a h-max transform, followed by a local maxima search
-    and thresholding of the maxima.
+    and thresholding of the maxima. With h_max, the local maxima are searched
+    among the peaks of the transform only (:func:`local_max_of_peaks`).
 
     See also
     --------
-    :func:`h_max_transform`, :func:`local_max`
+    :func:`h_max_transform`, :func:`local_max`, :func:`local_max_of_peaks`
     """
     if verbose:
         timer = tmr.Timer()
@@ -150,7 +186,12 @@ def find_maxima(source, h_max=None, shape=5, threshold=None, verbose=None):
     maxima = h_max_transform(source, h_max=h_max)
 
     # local maxima
-    maxima = local_max(maxima, shape=shape)
+    if h_max:
+        # The h-max transform lowers each peak by h_max but leaves the slopes around it: in a window, a dim
+        # peak lowered under a brighter neighbour's slope was lost. Compare the peaks with each other only.
+        maxima = local_max_of_peaks(maxima, shape=shape)
+    else:
+        maxima = local_max(maxima, shape=shape)
 
     # thresholding
     if threshold is not None:
@@ -174,7 +215,8 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
         Binary array indicating the maxima. If label is not None this can be None.
     label : array or None
         Labeled image of the shapes of the maxima.
-        If None, determined from maxima.
+        If None, determined from maxima, joining pixels that touch at faces,
+        edges or corners, so a flattened maximum gets one center.
     verbose : bool
         Print progress info.
 
@@ -189,7 +231,9 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
 
     # center of maxima
     if label is None:
-        label, n_label = ndm.label(maxima)
+        # Full connectivity, as for the maxima without h_max in Cells.detect_cells_block:
+        # with face connectivity only, a flattened maximum touching itself diagonally got several centers
+        label, n_label = ndm.label(maxima, structure=np.ones((3,) * np.ndim(maxima), dtype=bool))
     else:
         n_label = label.max()
 

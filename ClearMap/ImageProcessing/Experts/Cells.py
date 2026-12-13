@@ -81,6 +81,8 @@ default_cell_detection_parameter = dict(
 
     # cell shape detection
     shape_detection=dict(threshold=700,
+                         relative_cut=None,
+                         relative_cut_sigma=None,
                          save=False),
 
     # cell intensity detection
@@ -276,6 +278,17 @@ def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detect
             Cell shape is expanded from maxima if pixels are above this threshold
             and not closer to another maxima.
 
+        relative_cut : float or None
+            If not None, trim each cell to the pixels of the image before the
+            DoG filter that are at or above this fraction of the cell's own
+            value, so cell size no longer grows with brightness. 0.5 finds the
+            edge of a blurred nucleus. Use a low threshold with it.
+
+        relative_cut_sigma : float, tuple or None
+            Gaussian sigma in pixels to smooth the image the cell's value is
+            read from, so a single bright pixel does not set the cut. About half
+            the point spread width.
+
         save : str or None
           Save the result of this step to the specified file if not None.
 
@@ -451,7 +464,8 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
         try:
             parser = (lambda t: t[0])
             shape, sizes = run_step('shape_detection', dog, sd.detect_shape, remove_previous_result=True, **default_step_params,
-            args = [centers], presave_parser=parser, extra_kwargs={'verbose': parameter.get('verbose'), 'processes': n_threads, 'return_sizes': True})
+            args = [centers], presave_parser=parser, extra_kwargs={'verbose': parameter.get('verbose'), 'processes': n_threads, 'return_sizes': True,
+                                                                  'reference': equalized})  # The relative cut, if set, trims each shape on the image before the DoG filter
         except ClearMapValueError as err:
             if str(err) == 'An uint array with 0 values will lead to inconsistent results, consider a histogram transform or dtype conversion.':
                 warnings.warn('This block is likely to contain corrupted data, an empty output will be provided for this block.')

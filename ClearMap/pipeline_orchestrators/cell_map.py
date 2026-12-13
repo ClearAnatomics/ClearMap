@@ -45,7 +45,7 @@ Parameters are read from the ``cell_map`` config section:
 
 * ``detection.background_correction.diameter``
 * ``detection.maxima_detection.shape`` / ``h_max``
-* ``detection.shape_detection.threshold``
+* ``detection.shape_detection.threshold`` / ``relative_cut`` / ``relative_cut_sigma``
 * ``cell_filtration.thresholds.size`` / ``intensity``
 * ``voxelization.radii``
 
@@ -370,6 +370,9 @@ class CellDetector(ChannelPipelineOrchestrator):
         cell_detection_param['maxima_detection']['h_max'] = self.config['detection']['maxima_detection']['h_max']
         cell_detection_param['intensity_detection']['measure'] = ['source']
         cell_detection_param['shape_detection']['threshold'] = self.config['detection']['shape_detection']['threshold']
+        shape_config = self.config['detection']['shape_detection']
+        cell_detection_param['shape_detection']['relative_cut'] = shape_config.get('relative_cut')  # None in older configs
+        cell_detection_param['shape_detection']['relative_cut_sigma'] = shape_config.get('relative_cut_sigma')
         if tuning:
             bkg_asset = self.get('cells', channel=self.channel, asset_sub_type='bkg')
             bkg_asset.delete(missing_ok=True)  # Remove previous background file if exists

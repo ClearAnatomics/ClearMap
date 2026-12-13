@@ -28,6 +28,7 @@ import warnings
 import numpy as np
 
 import skimage.morphology
+import scipy.ndimage
 import scipy.ndimage.measurements
 
 
@@ -69,6 +70,29 @@ def labeled_pixels_from_centers(centers, weights, shape):
 
     return out
 
+def seed_pixels(seeds):
+    """
+    Integer pixel coordinates of seeds.
+
+    Fractional coordinates, such as the centers of mass of the maxima found with
+    an h-max transform, are truncated, as the voxelization previously used for
+    the seeds did. Integer coordinates are returned as they are.
+
+    Arguments
+    ---------
+    seeds : array
+        Seed coordinates, one row per seed.
+
+    Returns
+    -------
+    pixels : array
+        Integer seed coordinates.
+    """
+    points = np.asarray(seeds)
+    if not np.issubdtype(points.dtype, np.integer):
+        points = np.trunc(points).astype(int)
+    return points
+
 # For python < 3.11
 # def labeled_pixels_from_centers(centers,weights,shape):
 #     """label the pixels specify by the centers with the weights.
@@ -97,7 +121,8 @@ def labeled_pixels_from_centers(centers, weights, shape):
 #     B[xs,ys,zs]=weights
 #     return B
 
-def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, as_binary_mask=False, return_sizes=False, seeds_as_labels = False, watershed_line=True):
+def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, as_binary_mask=False, return_sizes=False, seeds_as_labels = False, watershed_line=True,
+                 relative_cut=None, relative_cut_sigma=None, reference=None):
     """Detect object shapes by generating a labeled image from seeds.
 
     Optionally, the output is replaced by to a mere binary mask and the
@@ -124,7 +149,17 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     watershed_line: bool, optional
         Defaults to True. If True the watershedding is made with a line of background pixels
         inbetween the labeled regions. The value True is forced if as_binary_mask is True.
-        
+    relative_cut : float or None
+        If not None, trim each object to the pixels at or above this fraction
+        of its own reference value (see :func:`cut_relative`), so its size no
+        longer grows with its brightness. Use a low threshold with it, so the
+        watershed does not cut objects short first. Not with seeds_as_labels.
+    relative_cut_sigma : float, tuple or None
+        Gaussian sigma in pixels to smooth the image the reference value is
+        read from. Use about half the point spread width.
+    reference : array, str, Source or None
+        Image to cut, e.g. the background corrected image. If None, use source.
+
     Returns
     -------
     shapes : array
@@ -137,15 +172,22 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     watershed_line = as_binary_mask or watershed_line
     if verbose:
         timer = tmr.Timer()
-        hdict.pprint(head='Shape detection', threshold=threshold)
+        hdict.pprint(head='Shape detection', threshold=threshold,
+                     relative_cut=relative_cut, relative_cut_sigma=relative_cut_sigma)
   
     source = io_ops.read(source)
     seeds = io_ops.open_ro(seeds)
     mask = None if threshold is None else source > threshold
+    if relative_cut is not None:
+        if seeds_as_labels:
+            raise ValueError('The relative cut needs the seeds as points, not as labels.')
+        # Read before the shift of an unsigned source below, which changes source in place
+        cut_image = source.copy() if reference is None else io_ops.read(reference)
     if seeds_as_labels:
         peaks = seeds
     else:
-        peaks = labeled_pixels_from_centers(seeds, np.arange(1, seeds.shape[0]+1), source.shape)
+        # The centers of the maxima found with h_max are fractional: the seeds are the pixels they fall in
+        peaks = labeled_pixels_from_centers(seed_pixels(seeds), np.arange(1, seeds.shape[0]+1), source.shape)
 
     # We check that source has no 0 value otherwise the map source -> -source is not necessarily decreasing, e.g. for source.dtype=uint16.
     if np.any(source == 0) and np.issubdtype(source.dtype,np.unsignedinteger):
@@ -184,11 +226,16 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
                            f'and the number of labeled region in output was {np.unique(shapes).size} '
                            f'counting the zero labeled region. However, {labeled_pixels_str}')
 
+    if relative_cut is not None:
+        points = seed_pixels(seeds)
+        shapes = cut_relative(shapes, points, cut_image, relative_cut, sigma=relative_cut_sigma)
+
     if verbose:
         timer.print_elapsed_time('Shape detection')
 
     if return_sizes:
-        max_label = shapes.max()
+        # With the relative cut, a seed may lose its whole shape: its size is then 0, not missing
+        max_label = shapes.max() if relative_cut is None else max(int(shapes.max()), len(seeds))
         sizes = find_size(shapes, max_label=max_label)
     
         if as_binary_mask:
@@ -200,6 +247,57 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
             return shapes > 0
         else:
             return shapes
+
+def cut_relative(label, seeds, image, fraction, sigma=None):
+    """
+    Trim each labeled object to the pixels at or above a fraction of its own value.
+
+    Object i + 1 belongs to seed i, as in :func:`detect_shape`. Its reference
+    value is the image at the seed, smoothed by sigma if given; pixels of the
+    object below fraction times that value are removed, as is any part no longer
+    connected to the seed. For a blurred object of uniform intensity the edge
+    lies at half the interior intensity, so fraction 0.5 recovers its outline
+    at any brightness. Labels without a seed are removed.
+
+    Arguments
+    ---------
+    label : array
+        Labeled image, e.g. the result of the watershed in :func:`detect_shape`.
+    seeds : array
+        Seed coordinates, one row per object, in label order.
+    image : array
+        Image to cut, e.g. the background corrected image.
+    fraction : float
+        Fraction of each object's reference value at which to cut.
+    sigma : float, tuple or None
+        Gaussian sigma in pixels for smoothing the image the reference value is
+        read from. If None, the value at the seed pixel is used.
+
+    Returns
+    -------
+    label : array
+        The labeled image with each object trimmed.
+    """
+    label = np.asarray(label)
+    image = np.asarray(image)
+    points = np.asarray(seeds).reshape(-1, image.ndim)
+    n_seeds = len(points)
+    if n_seeds == 0:
+        return np.zeros_like(label)
+    points = np.clip(seed_pixels(points), 0, np.array(image.shape) - 1)
+
+    smoothed = image if sigma is None else scipy.ndimage.gaussian_filter(image.astype(float), sigma)
+    level = np.full(max(int(label.max()), n_seeds) + 1, np.inf)
+    level[1:n_seeds + 1] = fraction * smoothed[tuple(points.T)]
+    keep = (label > 0) & (image >= level[label])
+
+    # Keep only the part of each object connected to its own seed.
+    components, _ = scipy.ndimage.label(keep)
+    at_seed = np.zeros(len(level), dtype=components.dtype)
+    at_seed[1:n_seeds + 1] = components[tuple(points.T)]
+    keep &= components == at_seed[label]
+    return np.where(keep, label, 0)
+
 
 def find_size(label, max_label=None, verbose=False):
     """
