@@ -8,7 +8,7 @@ import pytest
 from skimage.morphology import reconstruction
 
 from ClearMap.Analysis.Measurements import maxima_detection
-import ClearMap.ImageProcessing.GreyReconstruction as grey_reconstruction  # grey_reconstruction upstream
+from ClearMap.ImageProcessing import grey_reconstruction
 
 PEAK, BUMP = (10, 10, 10), (10, 14, 10)  # A bump on the side of the peak, its own maximum without h_max
 

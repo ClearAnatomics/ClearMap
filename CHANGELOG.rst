@@ -1,0 +1,184 @@
+=========
+Changelog
+=========
+
+3.1.5
+-----
+
+Bug fixes; the configuration files of 3.1.4 are unchanged. One deprecation: ``Asset.exists`` is a method (below).
+
+- Abort: the Abort button stops the running tasks of a step at once (the pools of processes and the external
+  programs), and a step stopped this way shows no error dialog.
+- Failures in parallel steps: a failed block, file, tile pair or slice stops the step at once with its own error
+  (stitching, block processing, conversion of the tiles), and a worker which died is reported as an error, not as a
+  cancel (stitching, cell detection).
+- Opening an experiment converts no tiles and imports no channel: the GUI asks first. A channel which is stitched is
+  not offered for the conversion of its tiles, ``Run stitching`` converts only the tiles its run needs, and the
+  conversion shows its progress tile by tile. Editing the path of a channel no longer opens the data import dialog
+  each time the field loses focus.
+- Stitching: placing a layout whose wobbly alignment did not run says so and names the tiles; the overlay preview of
+  tif tiles shows the tiles, not a black image; checking or unchecking a channel to stitch saves its run in the config.
+- Registration: a failed elastix registration raises an error which names its log. A reference channel which is not
+  aligned with the atlas is refused before the alignment, and the alignment warns when the reference channel is not
+  the autofluorescence channel. When the partner of a channel changes to or from the atlas, its parameter files follow
+  the defaults of the new partner (the atlas needs the B-spline step), unless they were set by hand; aligning with the
+  atlas without a B-spline step warns. The progress of an alignment counts the B-spline iterations. ``View atlas`` and
+  the mini brain no longer need the registration to be set up.
+- Post-processing (cell map, tract map, tube map, colocalization): a step which reads the stitched image or another
+  result checks that it exists before it starts, and names the step which makes it. Smoothing and filling a vessel
+  channel no longer need its stitched image. A tuning cell detection which fails before detecting no longer leaves the
+  experiment in debug mode.
+- Tube map: a binarization asked for its ``binary_status`` writes it; building the graph of channels which were never
+  combined, or plotting a binarization result which is missing, names the missing files; reducing a graph with more
+  vertices than edges no longer indexes its edges with vertex ids.
+- Files: a tiled or stacked file pattern lists the files on disk each time it is asked (the files written after its
+  first listing were missed).
+- Log files: ``info.log``, ``errors.html`` and ``progress.log`` are files of the workspace; the progress log of a group
+  analysis is written in its results folder.
+- GUI: the performance monitor reads the GPU in a thread (no file left in ``/tmp``, no pool broken by a Ctrl+C).
+- Scripts and visualization: the colocalization check reports a channel whose cells table is missing;
+  ``plot_regular_polygon`` centres the view only when ``center_view`` is true.
+
+Deprecation: ``Asset.exists`` is a method, as ``Path.exists`` and ``Source.exists``: call it, ``asset.exists()``.
+Reading it as before (``if asset.exists:``) still works and gives the same answer, with a ``DeprecationWarning``; a
+later release will refuse it.
+
+3.1.4
+-----
+
+Bug fixes only; the configuration files and the results of 3.1.3 are unchanged.
+
+- Registration: two channels which are both acquired with a third channel are pixel aligned.
+- Upgrade of a 2.1 experiment: the files of a sample which was not aligned are renamed (the missing elastix folders
+  made the renaming fail); with ``use_id_as_prefix``, the elastix folders are renamed and the sample id is not
+  repeated in the names of the ``arteries`` and ``autofluorescence`` files; no doubled underscore is left where the
+  channel word was removed from a file name.
+- Installer and settings: the paths to the external programs (elastix) are read from, and written to, the machine
+  configuration of this version (``machine.yml``), not ``machine_params_v3_0.cfg``.
+- GUI: a text field is read as its text (the tile extensions are parsed explicitly, not evaluated), and an empty field
+  is the empty string.
+- GUI: a results folder which is not set is ``null`` in the config (an empty string is still read as not set), and the
+  folder dialogs open in the home folder when no start folder is set, not in a folder named ``None``.
+
+3.1.3
+-----
+
+Bug fixes and updates for newer libraries; the configuration files and the results of 3.1.2 are unchanged.
+
+- GUI: a warning at start when the NVIDIA driver does not answer, with a diagnosis of a driver and kernel module out of
+  sync (#191).
+- Setup: the extensions are rebuilt when Python, NumPy or Cython changed since their last build.
+- GUI: the staged imports resolve a relative import of a package to the package itself.
+- Group analysis: the volcano and histogram plots are made in any Qt application, not only one named ``ClearMap``.
+- Visualization: the random label colormaps read their colours with ``pyplot.get_cmap`` (``cm.get_cmap`` is gone).
+- Colocalization: ``footprint_rectangle`` replaces ``cube``, removed in scikit-image 0.27.
+- Scripts: ``bin_props`` histograms each region with the bins of all the regions; a line of ``TubeMap.py`` and an
+  import of ``StatisticsPointList.py`` are fixed.
+
+3.1.2
+-----
+
+Bug fixes only; the configuration files and the results of 3.1.1 are unchanged.
+
+- GUI: opening an experiment (or a group of experiments) written by ClearMap 3.1.x no longer reports "Old version
+  detected" and offers to upgrade it. The check compared the ``clearmap_version`` of the configs with the version of the
+  package, but the configs only change with the major.minor of ClearMap, so 3.1.1 flagged its own configs. A config
+  written by a newer ClearMap than the one which reads it is refused with an error which names both versions.
+
+3.1.1
+-----
+
+Bug fixes only; the configuration files and the results of 3.1.0 are unchanged.
+
+- Stitching: a tile pattern which matches no file stops with an error which names the pattern (#193).
+- Reading planes from a list of files: the planes of a list land at positions 0..n-1 of the result, and a numbering
+  with gaps (planes 0, 20, 40, ...) is read by position (#73).
+- ``Workspace.info()`` no longer fails on tile patterns with string tags and prints plain integers for the tile range
+  (#58).
+- CellMap: measuring the intensity after a disabled step is refused. It used to give the intensity of the source (#60).
+- Vasculature: ``skeletonize(..., radii=True)`` no longer fails on an unexpected ``out_dtype`` argument, and
+  ``graph_from_skeleton`` refuses an array which is not 3D and says what it received (#75, #76).
+
+3.1.0
+-----
+
+New features
+~~~~~~~~~~~~
+
+**New pipelines and analyses**
+
+- **TractMap**: analyse myelinated tracts. Binarization with percentile clipping, coordinate extraction, transformation to
+  the atlas (in parallel), labeling, voxelization and export, with a tab and plots of the binary file.
+- **Colocalization**: compare two channels, from a tab or with the example script. Large samples are processed
+  through memory maps.
+- **Group analysis**: choose the density maps by pipeline, channel and density suffix, split densities by filtering
+  criteria, and get p-value maps.
+
+**Vasculature (TubeMap)**
+
+- **Reorder the binarization steps** in the GUI.
+- Faster graph extraction (parallel) and graph cleaning, with lengths kept and consistent units for the radii.
+- Chain several graph filters, including for voxelization.
+- A dedicated **veins channel**.
+
+**CellMap**
+
+- The advanced ``h_max`` parameter and the option to remove the crust are available.
+- Weight the voxelization with a column of the cell table.
+- Preview the cell detection on a subset, and stop it.
+
+**Stitching and registration**
+
+- Stock elastix 5.3 and later works (binary point files on every platform).
+- Registration with landmarks. Choose which channel moves, relative to the channel (radio buttons).
+- Stitching: ``auto`` overlaps are read from the OME metadata of the tiles, a single row or column of tiles can be
+  previewed, tiles stored as one file per Z plane are stacked, and a "Convert to ClearMap" button prepares a raw source.
+
+**Samples and channels**
+
+- Any number of channels, with data types. Add, remove and rename them at will.
+- Settings for the performance (processes, block sizes) are set per sample and per pipeline.
+
+**Clusters and scripts**
+
+- ``python -m ClearMap.run`` runs a pipeline without the GUI, with a Slurm job script, and ClearMap runs over SSH.
+- The number of processes follows the CPUs of the job, never more: the defaults written for a workstation run
+  unedited in a job. Progress is logged when there is no GUI.
+- ``register()`` and ``stitch()`` run the whole registration and the whole stitching from a script.
+
+Problems that are gone
+~~~~~~~~~~~~~~~~~~~~~~
+
+- Several experiment load crashes.
+- Progress bar overshoot ("step 5/4").
+- Stitching: the layout was not saved when the wobbly stitching was skipped,
+  and tiles that are not OME failed the ``auto`` overlap.
+- Renaming or removing a channel left stale pages in the tabs, and a rename could overwrite a file silently.
+- After an Abort, the next runs stopped after their first step (CellMap, TractMap, stitching and the registration button).
+- Adding a vasculature graph filter, or voxelizing with several graph filters, crashed. So did editing a group name.
+- Registration: the landmark weights were not converted for elastix, and channels aligned in a loop ran forever.
+- About 340 bug fixes in all.
+
+What makes your life easier
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **Drop an experiment or group folder on the window** to open it: experiment or cohort mode is detected for you.
+- **Errors explain themselves**: errors are now displayed as dialogs with a title, a hint and
+buttons that make sense (retry, skip, abort, reset the workspace), with the technical details one click away.
+- **Renaming a channel renames its files**, after you have checked the list (untick or edit each rename; Cancel is
+  the default). The renames are all done or all undone.
+- Channels processed together (TubeMap, colocalization) are checked to match pixel for pixel before they are combined.
+- Using a registration computed the other way warns you.
+- The configuration is validated and errors are caught early. Older configuration files are converted to the
+  3.1 format.
+- Faster start. Reoriented atlases are shared between experiments.
+- A screenshot tool in the viewer, busy dialogs while heavy plots are prepared, warnings in yellow and errors in red.
+- For clusters: ``CLEARMAP_TMP`` or ``TMPDIR`` sets the temporary folder, ``CLEARMAP_TARGET_ARCHITECTURE`` the CPU the
+  compiled code is built for, ``CLEARMAP_CFG_DIR`` the folder of your configuration.
+
+Known limits
+~~~~~~~~~~~~
+
+- Windows: elastix works with the stock releases; the graph library (``graph_tool``) and the installer are not ported yet.
+  Planned for v3.4.
+- NumPy 2 is not supported yet; use NumPy 1.x. Planned for v3.2.

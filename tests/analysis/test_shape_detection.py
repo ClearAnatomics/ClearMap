@@ -77,7 +77,8 @@ def test_detect_shape_relative_cut_makes_size_independent_of_brightness():
 
 def test_detect_shape_relative_cut_trims_the_reference_image():
     image, _ = blurred_ball((24, 24, 24), (12, 12, 12), 5, 500)
-    flat = np.ones_like(image)  # watershed on a flat source fills the whole mask
+    flat = np.zeros_like(image)  # watershed on a flat source fills the whole mask
+    flat[1:-1, 1:-1, 1:-1] = 1  # A background border: detect_shape checks it labels the seeds' basins and no more
     seeds = np.array([[12, 12, 12]])
     shapes = shape_detection.detect_shape(flat, seeds, threshold=0, relative_cut=.5, reference=image)
     assert np.array_equal(shapes == 1, image >= .5 * image.max())
@@ -85,10 +86,11 @@ def test_detect_shape_relative_cut_trims_the_reference_image():
 
 def test_detect_shape_adjacent_seeds_keep_their_own_labels():
     # Seeds as radius-1 spheres weighted by ID summed 1 + 2 into a false label 3.
-    image = np.ones((6, 6, 3))
+    image = np.zeros((6, 6, 3))
+    image[1:-1, 1:-1, 1:-1] = 1  # A background border: detect_shape checks it labels the seeds' basins and no more
     seeds = np.array([[2, 2, 1], [2, 3, 1]])
-    shapes = shape_detection.detect_shape(image, seeds, threshold=0)
-    assert set(np.unique(shapes)) == {1, 2}
+    shapes = shape_detection.detect_shape(image, seeds, threshold=0, watershed_line=False)  # No line of 0 between
+    assert set(np.unique(shapes)) == {0, 1, 2}
     assert shapes[2, 2, 1] == 1 and shapes[2, 3, 1] == 2
 
 
@@ -121,3 +123,28 @@ def test_detect_shape_unchanged_without_relative_cut():
     explicit = shape_detection.detect_shape(image, seeds, threshold=50, relative_cut=None,
                                             reference=np.zeros_like(image))
     assert np.array_equal(default, explicit)
+
+
+def test_integer_seeds_are_their_own_pixels():
+    seeds = np.array([[1, 2, 3], [4, 5, 6]])
+
+    np.testing.assert_array_equal(shape_detection.seed_pixels(seeds), seeds)
+
+
+def test_fractional_seeds_are_truncated_to_their_pixel():
+    pixels = shape_detection.seed_pixels(np.array([[4.0, 4.5, 4.99], [11.0, 0.2, 7.7]]))
+
+    assert np.issubdtype(pixels.dtype, np.integer)
+    np.testing.assert_array_equal(pixels, [[4, 4, 4], [11, 0, 7]])
+
+
+def test_shapes_grow_from_fractional_seeds():
+    image = np.full((15, 15, 15), 100, dtype=np.uint16)
+    image[3:7, 3:7, 3:7] = 1000
+    image[10:13, 10:13, 10:13] = 800
+    seeds = np.array([[4.5, 4.5, 4.5], [11.0, 11.0, 11.0]])  # Centers of mass, as h_max gives them
+
+    shapes, sizes = shape_detection.detect_shape(image, seeds, threshold=200, return_sizes=True)
+
+    assert shapes[4, 4, 4] == 1 and shapes[11, 11, 11] == 2
+    np.testing.assert_array_equal(sizes, [64, 27])

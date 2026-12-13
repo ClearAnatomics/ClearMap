@@ -8,12 +8,10 @@ Collection of routines to detect maxima in scalar images.
 Used for finding cells or intensity peaks.
 """
 __author__ = 'Christoph Kirst <christoph.kirst.ck@gmail.com>'
-__license__ = 'GPLv3 - GNU General Pulic License v3 (see LICENSE)'
+__license__ = 'GPLv3 - GNU General Public License v3 (see LICENSE)'
 __copyright__ = 'Copyright © 2020 by Christoph Kirst'
 __webpage__ = 'https://idisco.info'
-__download__ = 'https://www.github.com/ChristophKirst/ClearMap2'
-
-from typing import Tuple
+__download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
 import numpy as np
 
@@ -22,7 +20,7 @@ import scipy.ndimage.filters as ndf
 
 import skimage.morphology
 
-import ClearMap.ImageProcessing.GreyReconstruction as gr
+import ClearMap.ImageProcessing.grey_reconstruction as gr
 
 import ClearMap.Utils.Timer as tmr
 import ClearMap.Utils.HierarchicalDict as hdict
@@ -249,7 +247,7 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
 
     return centers
 
-def label_representatives(A:np.ndarray,eliminate_zero_label=True)->Tuple[np.ndarray,...]:
+def label_representatives(A:np.ndarray,eliminate_zero_label=True)->tuple[np.ndarray,...]:
     """Return the multi-index of one element per non empty labeled region.
         The 0 labeled region is ignored by default and can be included optionally.
 
