@@ -56,8 +56,8 @@ def test_a_single_row_needs_no_overlap_along_the_other_axis(monkeypatch, tmp_pat
     overlaps, projection_thickness = stitching_orchestrator.define_auto_stitching_params(
         tmp_path / 'row_X00_C00.ome.tif', rigid_cfg, tile_axes=['X'])
 
-    assert overlaps == [6.4, 0]
-    assert projection_thickness == [6.4, 0, None]
+    assert overlaps == [6, 0]  # Whole pixels
+    assert projection_thickness == [6, 0, None]
 
 
 def test_the_overlay_preview_of_a_single_row_with_auto_overlaps(experiment, channel_editor, tmp_path, monkeypatch):

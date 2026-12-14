@@ -792,14 +792,16 @@ def define_auto_stitching_params(img_path, stitching_cfg, *, tile_axes):
 
     'auto' overlaps are read from the OME metadata of the tile at ``img_path``, so they can only be
     resolved for ``.ome.tif`` tiles. For any other tile type the overlap must be set explicitly.
+    The metadata gives fractions of a pixel: an 'auto' overlap is rounded to whole pixels, as the overlaps set in the
+    config are, since the alignment slices the tiles with them (and with the projection thickness made from them).
     Only the axes of the mosaic (``tile_axes``: the ``tile_grid_tag_names`` of the tiles asset) have neighbours: along
     the other one (a single row or column of tiles), an 'auto' overlap is 0.
     The config is not modified.
 
     Returns
     -------
-    overlaps : list
-        [overlap_x, overlap_y]
+    overlaps : list[int]
+        [overlap_x, overlap_y], in pixels
     projection_thickness : list
         The projection thickness with 'auto' replaced by the matching overlap.
     """
@@ -821,7 +823,7 @@ def define_auto_stitching_params(img_path, stitching_cfg, *, tile_axes):
             if value is None:
                 raise MetadataError(f"Could not determine {axis} overlap from OME metadata for file {img_path}. "
                                     f"Set overlap_{axis.lower()} explicitly for this channel.")
-            overlaps[i] = value
+            overlaps[i] = round(value)
         if projection_thickness[i] == 'auto':
             projection_thickness[i] = overlaps[i]  # TODO: see if 0.9*overlaps[i] instead
     return overlaps, projection_thickness
