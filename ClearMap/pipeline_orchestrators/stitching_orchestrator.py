@@ -722,7 +722,7 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         rigid_cfg = self.config['channels'][layout_channel]['rigid']
         raw_asset = self.get('raw', channel=layout_channel)
         overlaps, _ = define_auto_stitching_params(raw_asset.file_list[0], rigid_cfg, tile_axes=raw_asset.tile_grid_tag_names)
-        return {axis: round(overlap) for axis, overlap in zip('XY', overlaps)}
+        return {axis: overlap for axis, overlap in zip('XY', overlaps)}
 
     def overlay_layout_plane(self, layout):  # REFACTOR: move to e.g. layout class
         """Overlays the sources to check their placement.
