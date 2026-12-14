@@ -14,7 +14,7 @@ from PyQt5.QtWidgets import (QCheckBox, QLabel, QLineEdit, QSpinBox, QFrame,
                              QWidget, QListWidget, QDoubleSpinBox)
 
 from ClearMap import __version__
-from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
+from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
 from ClearMap.Utils.event_bus import BusSubscriberMixin, EventBus, GUI_THREAD
 from ClearMap.config.config_adjusters.dict_ops import set_item_recursive, get_item_recursive
 from ClearMap.config.config_adjusters.patch_ops import DELETE
@@ -1557,9 +1557,8 @@ class ChannelsUiParameterCollection(UiParameterCollection):
         self._channels = {}
 
     @property
-    def relevant_channels(self):  # Same as sm.get_channels_by_pipeline whithout going through SampleManager instance
-        return [c for c, v in self._get_view()['sample']['channels'].items() if
-                v['data_type'] and CONTENT_TYPE_TO_PIPELINE[v['data_type']] == self.pipeline_name]
+    def relevant_channels(self):  # Same as sm.get_channels_by_pipeline without going through a SampleManager
+        return channels_of_the_pipeline(data_types_of_the_channels(self._get_view()['sample']), self.pipeline_name)
     @property
     def channels(self):
         return list(self._channels.keys())

@@ -6,7 +6,7 @@ from typing import Protocol, runtime_checkable, Literal, Any, Optional, Mapping,
 
 import numpy as np
 
-from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
+from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
 from ClearMap.gui.params_interfaces import ParamLink
 
 
@@ -30,7 +30,7 @@ class OrthoviewerSlicingMixin:
     Host must provide `_get_view()`. If the host has `name`, that channel
     is used. If not, set `pipeline = 'TubeMap'|'CellMap'|...` OR
     set `reference_channel` explicitly. The first channel matching the pipeline
-    (via CONTENT_TYPE_TO_PIPELINE) is used as fallback.
+    (see channels_of_the_pipeline) is used as fallback.
 
     Tunables:
       - _target_space: 'resampled' | 'native' (default 'resampled')
@@ -77,10 +77,10 @@ class OrthoviewerSlicingMixin:
         # 3) pipeline-level objects -> derive from relevant channels
         pipeline_name = getattr(self, 'pipeline', None)
         if pipeline_name is not None:
-            for ch, cfg in self._sample_channels_cfg().items():
-                dt = cfg.get('data_type')
-                if dt and CONTENT_TYPE_TO_PIPELINE.get(dt) == pipeline_name:  # FIXME: use self.relevant_channels
-                    return ch
+            data_types = data_types_of_the_channels(self._get_view()['sample'])
+            pipeline_channels = channels_of_the_pipeline(data_types, pipeline_name)
+            if pipeline_channels:
+                return pipeline_channels[0]
 
         # 4) last resort
         chans = list(self._sample_channels_cfg().keys())
