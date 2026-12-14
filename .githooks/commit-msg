@@ -37,3 +37,23 @@ if ! grep -qE "^(${allowed}): .+" <<<"$subject"; then
   echo "  ${allowed//|/ }" >&2
   exit 1
 fi
+
+# CONTRIBUTING.md, "Commit messages": an area, ASCII, lines of at most 120 characters, a person as the author
+message=$(sed '/^# -* >8 -*$/,$d' "$1" | grep -v '^#')
+if ! grep -qE "^(${allowed}): [^;]+; .+" <<<"$subject"; then
+  echo "Commit subject must be 'PREFIX: area; what changes'" >&2
+  exit 1
+fi
+if LC_ALL=C grep -q '[^ -~]' <<<"$subject"; then
+  echo 'Commit subject must be ASCII' >&2
+  exit 1
+fi
+if awk 'length > 120 { too_long = 1 } END { exit !too_long }' <<<"$message"; then
+  echo 'Commit subject and body lines must be at most 120 characters' >&2
+  exit 1
+fi
+not_a_person='^Claude-Session:|claude\.ai/code/session|^Co-Authored-By:.*(noreply@anthropic|claude|codex|copilot)'
+if grep -qiE "$not_a_person" <<<"$message"; then
+  echo 'No session links or AI co-author trailers: a person is the author (name the tools in the pull request)' >&2
+  exit 1
+fi

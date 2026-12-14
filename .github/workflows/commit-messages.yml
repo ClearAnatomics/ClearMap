@@ -1,0 +1,37 @@
+# Every commit of a pull request passes .githooks/commit-msg; merge and work-in-progress commits are refused.
+name: Commit messages
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  commit-messages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check every commit of the pull request
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The hook of the target branch, so that a pull request cannot change the rules it is checked against
+          hook="$RUNNER_TEMP/commit-msg"
+          git show "$BASE:.githooks/commit-msg" > "$hook" 2> /dev/null || cp .githooks/commit-msg "$hook"
+          status=0
+          for commit in $(git rev-list --reverse "$BASE..$HEAD"); do
+            title=$(git log -1 --format='%h %s' "$commit")
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            if [[ $(git log -1 --format=%s "$commit") =~ ^(Merge |WIP:|fixup! |squash! |amend! ) ]]; then
+              echo "::error::$title: rebase instead of merging, and squash work in progress, before the pull request"
+              status=1
+            elif ! output=$(bash "$hook" "$RUNNER_TEMP/message" 2>&1); then
+              echo "::error::$title"
+              echo "$output"
+              status=1
+            fi
+          done
+          exit $status
