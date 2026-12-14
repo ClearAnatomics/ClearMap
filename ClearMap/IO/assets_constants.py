@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping
 from types import MappingProxyType
 
 EXTENSIONS = {
@@ -83,6 +84,22 @@ ORIENTED_COMPOUND_PIPELINES = frozenset({'Colocalization'})
 # order). The compound channels of the other pipelines have none so far: their parts are read each on its own. A
 # pipeline whose compound channels need one (e.g. to read the atlas of a colocalization pair) declares it here.
 COMPOUND_REPRESENTATIVE_DATA_TYPES = MappingProxyType({'TubeMap': 'vessels'})
+
+
+def data_types_of_the_channels(sample_config: Mapping | None) -> dict[str, str | None]:
+    """The data type of each channel of a sample config, 'undefined' for a channel without one"""
+    channels = (sample_config or {}).get('channels') or {}
+    return {channel: (channel_config or {}).get('data_type', 'undefined')
+            for channel, channel_config in channels.items()}
+
+
+def channels_of_the_pipeline(data_types_by_channel: Mapping[str, str | None], pipeline: str) -> list[str]:
+    """
+    The channels whose data type is one of the pipeline, in the order of data_types_by_channel (e.g. from
+    data_types_of_the_channels)
+    """
+    return [channel for channel, data_type in data_types_by_channel.items()
+            if CONTENT_TYPE_TO_PIPELINE.get(data_type) == pipeline]
 
 
 # TODO: add link between labels and content types

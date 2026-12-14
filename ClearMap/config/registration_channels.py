@@ -14,7 +14,7 @@ from __future__ import annotations
 import warnings
 from typing import Iterable, Mapping, NamedTuple
 
-from ClearMap.IO.assets_constants import COMPOUND_REPRESENTATIVE_DATA_TYPES, CONTENT_TYPE_TO_PIPELINE
+from ClearMap.IO.assets_constants import COMPOUND_REPRESENTATIVE_DATA_TYPES, channels_of_the_pipeline
 from ClearMap.Utils.exceptions import (ChannelsNotPixelAlignedError, ClearMapConfigError, MissingRequirementException,
                                        ReferenceNotAutofluorescenceWarning)
 
@@ -405,12 +405,11 @@ def default_registration_partners_and_directions(
     defaults = {channel: (ATLAS if channel == reference_channel else reference_channel, MOVING_OTHER)
                 for channel in data_types}
     for pipeline, representative_data_type in COMPOUND_REPRESENTATIVE_DATA_TYPES.items():
-        parts = [channel for channel, data_type in data_types.items()
-                 if CONTENT_TYPE_TO_PIPELINE.get(data_type) == pipeline]
-        representatives = [channel for channel in parts if data_types[channel] == representative_data_type]
+        pipeline_channels = channels_of_the_pipeline(data_types, pipeline)
+        representatives = [channel for channel in pipeline_channels if data_types[channel] == representative_data_type]
         if len(representatives) == 1:
             defaults.update({channel: (representatives[0], INTRINSICALLY_ALIGNED)
-                             for channel in parts if channel != representatives[0]})
+                             for channel in pipeline_channels if channel != representatives[0]})
     return defaults
 
 

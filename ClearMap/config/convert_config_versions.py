@@ -14,7 +14,8 @@ from packaging.version import Version
 import qdarkstyle
 from PyQt5.QtWidgets import QApplication, QDialog
 
-from ClearMap.IO.assets_constants import CHANNELS_ASSETS_TYPES_CONFIG, CONTENT_TYPE_TO_PIPELINE
+from ClearMap.IO.assets_constants import (CHANNELS_ASSETS_TYPES_CONFIG, channels_of_the_pipeline,
+                                          data_types_of_the_channels)
 from ClearMap.IO.FileUtils import Rename, apply_renames
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.versions import as_version
@@ -718,11 +719,6 @@ def migrate_vasculature_postprocessing_v3_0_to_v3_1(old_cfg: dict, merged: dict,
     del_item_recursive(merged, tracing_path + ['artery_trace_radius'])
 
 
-def data_types_of_the_channels_of_the_pipeline(sample_config: dict, pipeline: str) -> dict[str, str]:
-    return {channel: channel_config.get('data_type') for channel, channel_config in sample_config['channels'].items()
-            if CONTENT_TYPE_TO_PIPELINE.get(channel_config.get('data_type')) == pipeline}
-
-
 def performance_of_the_machine_config_of_3_0() -> dict:
     """
     The performance 3.0 kept in the machine config, which 3.1 keeps in the experiment configs. Empty without a
@@ -780,7 +776,7 @@ def migrate_cell_map_performance_v3_0_to_v3_1(old_cfg: dict, merged: dict, defau
         return
     sample_config = require_the_sample_config(sample_config, section='cell_map')
     performance_of_the_channels = merged.setdefault('performance', {}).setdefault('channels', {})
-    for channel in data_types_of_the_channels_of_the_pipeline(sample_config, 'CellMap'):
+    for channel in channels_of_the_pipeline(data_types_of_the_channels(sample_config), 'CellMap'):
         performance = performance_of_the_channels.setdefault(
             channel, deepcopy(default_cfg['performance']['templates']['channel']))
         deep_merge(performance, {'detection': {'block_processing': block_processing}})
@@ -806,10 +802,11 @@ def migrate_vasculature_binarization_v3_0_to_v3_1(old_cfg: dict, merged: dict, d
     """
     sample_config = require_the_sample_config(sample_config, section='vasculature')
     binarization_of_3_0 = normalize_json_compat(old_cfg.get('binarization', {}))
-    data_types_of_the_vasculature_channels = data_types_of_the_channels_of_the_pipeline(sample_config, 'TubeMap')
+    data_types = data_types_of_the_channels(sample_config)
 
     binarization_of_the_channels, binarization_performance_of_the_channels = {}, {}
-    for channel, data_type in data_types_of_the_vasculature_channels.items():
+    for channel in channels_of_the_pipeline(data_types, 'TubeMap'):
+        data_type = data_types[channel]
         key_of_the_data_type_in_3_0 = 'vessels' if data_type == 'vessels' else 'arteries'
         entry_of_3_0 = binarization_of_3_0.get(channel, binarization_of_3_0.get(key_of_the_data_type_in_3_0, {}))
         binarization = deepcopy(entry_of_3_0)
