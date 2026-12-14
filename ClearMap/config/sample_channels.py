@@ -1,6 +1,7 @@
 """
-What the sample config says about its channels: the data type of each, and the pipeline each is of (the pipeline of
-its data type, see :data:`~ClearMap.IO.assets_constants.CONTENT_TYPE_TO_PIPELINE`).
+What the sample config says about its channels: the data type of each, the pipeline each is of (the pipeline of its
+data type, see :data:`~ClearMap.IO.assets_constants.CONTENT_TYPE_TO_PIPELINE`), and whether each can join the
+workspace.
 """
 from __future__ import annotations
 
@@ -23,3 +24,22 @@ def channels_of_the_pipeline(data_types_by_channel: Mapping[str, str | None], pi
     """
     return [channel for channel, data_type in data_types_by_channel.items()
             if CONTENT_TYPE_TO_PIPELINE.get(data_type) == pipeline]
+
+
+def can_join_workspace(path: str | None, data_type: str | None) -> bool:
+    # 'undefined' differs from None semantically (intention) but neither can join yet
+    return bool(path) and bool(data_type) and data_type != 'undefined'
+
+
+def channel_can_join_workspace(channel_cfg) -> bool:
+    """
+    Whether a sample channel config is complete enough for the channel to be added to the workspace.
+
+    .. note::
+        Single source of truth for this rule: used by
+        :meth:`~ClearMap.pipeline_orchestrators.sample_info_management.SampleManager.update_workspace` and by
+        the config-derived facts that must agree with the workspace (e.g. stitchable channels).
+    """
+    if not isinstance(channel_cfg, dict):
+        return False
+    return can_join_workspace(channel_cfg.get('path'), channel_cfg.get('data_type'))

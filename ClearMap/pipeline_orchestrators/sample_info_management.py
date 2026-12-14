@@ -95,7 +95,8 @@ import ClearMap.Alignment.Resampling as resampling
 from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.IO.workspace_asset import expression_is_tiled, Asset
 from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
-from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
+from ClearMap.config.sample_channels import (can_join_workspace, channel_can_join_workspace, channels_of_the_pipeline,
+                                             data_types_of_the_channels)
 
 from ..config.channel import ChannelRegistry
 from ..config.compound_keys import PairKey
@@ -135,24 +136,6 @@ def adjuster_safe(fn):
     return fn
 
 
-def _can_join_workspace(path: Optional[str], data_type: Optional[str]) -> bool:
-    # 'undefined' differs from None semantically (intention) but neither can join yet
-    return bool(path) and bool(data_type) and data_type != 'undefined'
-
-
-def channel_can_join_workspace(channel_cfg) -> bool:
-    """
-    Whether a sample channel config is complete enough for the channel to be added to the workspace.
-
-    .. note::
-        Single source of truth for this rule: used by :meth:`SampleManager.update_workspace` and by
-        the config-derived facts that must agree with the workspace (e.g. stitchable channels).
-    """
-    if not isinstance(channel_cfg, dict):
-        return False
-    return _can_join_workspace(channel_cfg.get('path'), channel_cfg.get('data_type'))
-
-
 @dataclass(frozen=True, slots=True)
 class ChannelWorkspaceInputs:
     """The part of a sample channel config the workspace is derived from."""
@@ -163,7 +146,7 @@ class ChannelWorkspaceInputs:
 
     @property
     def can_join(self) -> bool:
-        return self.is_dict and _can_join_workspace(self.path, self.data_type)
+        return self.is_dict and can_join_workspace(self.path, self.data_type)
 
 
 @dataclass(frozen=True, slots=True)
