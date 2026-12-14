@@ -6,7 +6,7 @@ ClearMap 3.1
 [![GitHub forks](https://img.shields.io/github/forks/ClearAnatomics/ClearMap.svg?style=social&label=Fork)](https://github.com/ClearAnatomics/ClearMap)
 [![Follow on Twitter](https://img.shields.io/twitter/follow/clearmap_idisco?style=social&logo=twitter)](https://twitter.com/intent/follow?screen_name=clearmap_idisco)
 
-[![Generic badge](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](docs/contribute.md)
+[![Generic badge](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![License](https://img.shields.io/github/license/ClearAnatomics/ClearMap?color=green&style=plastic)](https://github.com/ClearAnatomics/ClearMap/blob/master/LICENSE.txt)
 ![Size](https://img.shields.io/github/repo-size/ClearAnatomics/ClearMap?style=plastic)
 [![Language](https://img.shields.io/github/languages/top/ClearAnatomics/ClearMap?style=plastic)](https://github.com/ClearAnatomics/ClearMap)
