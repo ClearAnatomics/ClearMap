@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# .githooks/commit-msg   (chmod +x; enable once per clone: git config core.hooksPath .githooks)
+#
+# Commit subjects must start with "PREFIX: ".
+#
+# Prefix      Meaning                                         Rule of thumb
+# ----------  ----------------------------------------------  --------------------------------------
+# BUGFIX      wrong behaviour fixed                           
+# IMPROVEMENT light feature, better implementation            worth a changelog line
+# FEATURE     substantial, module-level new capability         worth a changelog section
+# REFACTORING restructure, behaviour unchanged                 
+# CLEANUP     remove dead code, tidy up                        not a restructuring
+# UPDATE      follow an external change                        API/version migration, dependency bump
+# DESIGN      deliberate behaviour/semantic decision           e.g. where(): "> 0" -> "!= 0"
+# DEPRECATION announce or remove an old API                    
+# PERFORMANCE speed or memory                                  
+# DOCUMENTATION docs, docstrings, comments                     
+# STYLE       formatting only                                  no code change
+# TESTS       tests and test infrastructure                    
+# GUI         GUI component                                    
+# INSTALL     install and packaging                            
+# CHORE       build, CI, config, repo maintenance              
+# REVERT      reverts a commit                                 
+# WIP         work in progress                                 (squash/amend before pushing)
+
+allowed='BUGFIX|IMPROVEMENT|FEATURE|REFACTORING|CLEANUP|UPDATE|DESIGN|DEPRECATION|PERFORMANCE|DOCUMENTATION|STYLE|TESTS|GUI|INSTALL|CHORE|REVERT|WIP'
+
+subject=$(head -n1 "$1")
+
+# let git's own generated messages through (merges, "Revert "...")
+case "$subject" in
+  "Merge "*|'Revert "'*) exit 0 ;;
+esac
+
+if ! grep -qE "^(${allowed}): .+" <<<"$subject"; then
+  echo "Commit subject must be 'PREFIX: description' with PREFIX in:" >&2
+  echo "  ${allowed//|/ }" >&2
+  exit 1
+fi
