@@ -94,7 +94,7 @@ import ClearMap.Alignment.Resampling as resampling
 # noinspection PyPep8Naming
 from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.IO.workspace_asset import expression_is_tiled, Asset
-from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
+from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE, channels_of_the_pipeline, data_types_of_the_channels
 
 from ..config.channel import ChannelRegistry
 from ..config.compound_keys import PairKey
@@ -599,7 +599,7 @@ class SampleManager(OrchestratorBase):
     @property
     def data_types_by_channel(self) -> dict[str, str]:
         """The data type of each channel (see data_type)"""
-        return {channel: self.data_type(channel) for channel in self.channels}
+        return data_types_of_the_channels(self.config)
 
     @property
     @adjuster_safe
@@ -964,6 +964,14 @@ class SampleManager(OrchestratorBase):
                     filtered.append(chan)
             except KeyError:
                 continue  # incomplete channel config — skip silently
+        return self._channels_found(filtered, missing_action=missing_action,
+                                    multiple_found_action=multiple_found_action, as_list=as_list,
+                                    error_label=error_label)
+
+    @staticmethod
+    def _channels_found(filtered: list[str], *, missing_action: str, multiple_found_action: str, as_list: bool,
+                        error_label: str) -> str | list[str]:
+        """The channels found, as get_channels_by_condition returns them (see its missing and multiple actions)"""
         count = len(filtered)
         if count == 0:
             match missing_action.lower():
@@ -1071,11 +1079,9 @@ class SampleManager(OrchestratorBase):
         if pipeline_name not in CONTENT_TYPE_TO_PIPELINE.values():
             raise ValueError(f'Unknown pipeline name {pipeline_name}. '
                              f'Options are: {list(CONTENT_TYPE_TO_PIPELINE.values())}')
-        return self.get_channels_by_condition(
-            condition=lambda cfg: CONTENT_TYPE_TO_PIPELINE.get(cfg.get('data_type')) == pipeline_name,
-            missing_action=missing_action, multiple_found_action=multiple_found_action,
-            as_list=as_list, error_label=pipeline_name
-        )
+        return self._channels_found(channels_of_the_pipeline(self.data_types_by_channel, pipeline_name),
+                                    missing_action=missing_action, multiple_found_action=multiple_found_action,
+                                    as_list=as_list, error_label=pipeline_name)
 
     # TODO: check if we really need instance_kind here
     def get_instance_keys_by_pipeline(self, pipeline_name: str, *, instance_kind: str,
