@@ -80,9 +80,3 @@ def channels_with_changed_property(changed_keys: Tuple[str, ...], prop: str) -> 
             if len(parts) >= 4:
                 names.add(parts[2])
     return names
-
-
-def _pipeline_for_dtype(data_type: str | None) -> str | None:
-    """Map a data_type to its pipeline name, or None."""
-    from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
-    return CONTENT_TYPE_TO_PIPELINE.get(data_type)
