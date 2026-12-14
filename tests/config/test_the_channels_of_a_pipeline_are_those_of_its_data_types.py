@@ -1,5 +1,5 @@
 """A channel is of a pipeline when its data type is (CONTENT_TYPE_TO_PIPELINE): one rule for every caller"""
-from ClearMap.IO.assets_constants import channels_of_the_pipeline, data_types_of_the_channels
+from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
 
 DATA_TYPES_BY_CHANNEL = {'arteries_488': 'arteries', 'cfos': 'nuclei', 'autofluo': 'autofluorescence',
                          'vessels_640': 'vessels', 'new': None, 'unset': 'undefined', 'veins_561': 'veins'}

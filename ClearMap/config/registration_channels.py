@@ -14,7 +14,8 @@ from __future__ import annotations
 import warnings
 from typing import Iterable, Mapping, NamedTuple
 
-from ClearMap.IO.assets_constants import COMPOUND_REPRESENTATIVE_DATA_TYPES, channels_of_the_pipeline
+from ClearMap.IO.assets_constants import COMPOUND_REPRESENTATIVE_DATA_TYPES
+from ClearMap.config.sample_channels import channels_of_the_pipeline
 from ClearMap.Utils.exceptions import (ChannelsNotPixelAlignedError, ClearMapConfigError, MissingRequirementException,
                                        ReferenceNotAutofluorescenceWarning)
 

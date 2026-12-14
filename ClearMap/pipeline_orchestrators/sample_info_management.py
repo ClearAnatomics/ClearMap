@@ -94,7 +94,8 @@ import ClearMap.Alignment.Resampling as resampling
 # noinspection PyPep8Naming
 from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.IO.workspace_asset import expression_is_tiled, Asset
-from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE, channels_of_the_pipeline, data_types_of_the_channels
+from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
+from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
 
 from ..config.channel import ChannelRegistry
 from ..config.compound_keys import PairKey

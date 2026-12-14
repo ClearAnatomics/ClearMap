@@ -14,8 +14,8 @@ from packaging.version import Version
 import qdarkstyle
 from PyQt5.QtWidgets import QApplication, QDialog
 
-from ClearMap.IO.assets_constants import (CHANNELS_ASSETS_TYPES_CONFIG, channels_of_the_pipeline,
-                                          data_types_of_the_channels)
+from ClearMap.IO.assets_constants import CHANNELS_ASSETS_TYPES_CONFIG
+from ClearMap.config.sample_channels import channels_of_the_pipeline, data_types_of_the_channels
 from ClearMap.IO.FileUtils import Rename, apply_renames
 from ClearMap.Utils.tag_expression import Expression
 from ClearMap.Utils.versions import as_version
