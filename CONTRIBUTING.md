@@ -15,10 +15,38 @@ goes on. These guidelines exist to make that possible.
 
 Questions: open an issue.
 
-## Be terse
+## Be terse: keep it simple (KISS)
 
 A fix that matters is often a few lines if the problem is well understood. Well-chosen names and clean
-code are concise and readable.
+code are concise and readable. Extract a function whenever a name makes the code clearer, even for a single use.
+Generalise (parameters, base classes, options) only when real cases need it, not in anticipation (YAGNI).
+
+## Design
+
+New modules and larger changes follow the SOLID principles, agreed in the issue: one responsibility per class or
+function, new behaviour added without rewriting what works, small interfaces, dependencies on abstractions rather
+than on concrete classes. Code goes in the layer it belongs to. Simplicity wins a conflict: SOLID is a reason to
+separate responsibilities, not to add layers a change does not need.
+
+## Principles
+
+Well-known names for the rules of this guide, and what each means in ClearMap:
+
+- **The Dependency Rule** (Clean Architecture): computation does not depend on presentation. Pipelines, analysis
+  and IO import without Qt; heavy optional dependencies (torch, graph_tool) are imported lazily.
+- **Acyclic Dependencies Principle**: no import cycles between subpackages.
+- **Small functions that do one thing** (Clean Code), with few arguments; several arguments of the same type are
+  keyword-only.
+- **Comments say why, not what**: the names say what.
+- **F.I.R.S.T. tests**: fast, independent, repeatable, self-validating, timely (the regression test comes with the
+  fix).
+- **Make the change easy, then make the easy change** (Kent Beck, *Tidy First?*): a structural change goes in its
+  own commit, before the change of behaviour.
+- **Make it work, make it right, make it fast**: optimise last, with numbers before and after.
+- **The Zen of Python** (PEP 20) and **PEP 8**: explicit is better than implicit; errors never pass silently. Raise
+  the exceptions of `ClearMap.Utils.exceptions`, never a bare `ValueError`, and never cast data silently.
+- **Not the Boy Scout Rule**: do not tidy code your change does not need. Tidying goes in its own CLEANUP commit or
+  pull request.
 
 ## Before you write code
 
