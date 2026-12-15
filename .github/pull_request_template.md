@@ -22,7 +22,7 @@ Closes #<!-- issue number: open an issue first for anything beyond a small fix -
 
 - [ ] Agreed in an issue, or a small fix of a few lines
 - [ ] Against `v3.1.x` (fix to the release) or `v3.2.x` (new work), rebased on its tip, no merge commit
-- [ ] First contribution: fewer than 10 commits of about 10 lines each; later: about 400 lines and 10 commits at most
+- [ ] First contribution: fewer than 10 commits of about 10 lines each; later: a few hundred lines and 10 commits at most
 - [ ] One logical change per commit; the hook is enabled (`core.hooksPath .githooks`)
 - [ ] A BUGFIX comes with a test that fails without the fix
 - [ ] No notes, logs, experiment scripts, data, local paths, session links or AI co-author trailers
