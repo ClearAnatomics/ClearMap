@@ -52,8 +52,7 @@ if awk 'length > 120 { too_long = 1 } END { exit !too_long }' <<<"$message"; the
   echo 'Commit subject and body lines must be at most 120 characters' >&2
   exit 1
 fi
-not_a_person='^Claude-Session:|claude\.ai/code/session|^Co-Authored-By:.*(noreply@anthropic|claude|codex|copilot)'
-if grep -qiE "$not_a_person" <<<"$message"; then
-  echo 'No session links or AI co-author trailers: a person is the author (name the tools in the pull request)' >&2
+if grep -qiE '^Claude-Session:|claude\.ai/code/session' <<<"$message"; then
+  echo 'No session trailers or links: sessions stay private, the code is the record' >&2
   exit 1
 fi

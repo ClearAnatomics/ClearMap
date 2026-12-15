@@ -115,8 +115,9 @@ Body: the cause, the fix and any change in results. Lines of at most 120 charact
 | REVERT | reverts a commit; name its hash in the body |
 | WIP | work in progress; squash or amend it before the pull request |
 
-**The author is a person.** No session links or session trailers (`Claude-Session:` and the like).
-The person who answers for the commit is its author. The code is the record.
+**The author is a person.** No session links or session trailers (`Claude-Session:` and the like). An AI tool may
+be named as co-author (`Co-Authored-By:`), but the person who submits a commit answers for every line of it:
+"the AI wrote it" is no excuse, so review it before you submit. The code is the record.
 
 **Changes to results.** A commit that changes what ClearMap computes (counts, sizes, positions, intensities,
 registrations, statistics) says so in its body and gives numbers before and after on a sample.

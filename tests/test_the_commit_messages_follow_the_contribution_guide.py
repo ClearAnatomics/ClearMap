@@ -26,6 +26,7 @@ def hook_accepts(message, tmp_path):
     f'{GOOD_SUBJECT}\n# A comment of git, longer than the limit {"x" * 120}\n',
     "Merge branch 'v3.1.x' into v3.2.x",
     'Revert "BUGFIX: io; anything"',
+    f'{GOOD_SUBJECT}\n\nCo-Authored-By: Claude <noreply@anthropic.com>',  # The person stays responsible
 ])
 def test_the_hook_accepts(message, tmp_path):
     assert hook_accepts(message, tmp_path)
@@ -39,7 +40,6 @@ def test_the_hook_accepts(message, tmp_path):
     'BUGFIX: group analysis; ' + 'x' * 120,
     f'{GOOD_SUBJECT}\n\n{"x" * 121}',
     f'{GOOD_SUBJECT}\n\nClaude-Session: https://claude.ai/code/session_0',
-    f'{GOOD_SUBJECT}\n\nCo-Authored-By: Claude <noreply@anthropic.com>',
 ])
 def test_the_hook_refuses(message, tmp_path):
     assert not hook_accepts(message, tmp_path)

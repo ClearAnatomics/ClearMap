@@ -25,5 +25,5 @@ Closes #<!-- issue number: open an issue first for anything beyond a small fix -
 - [ ] First contribution: fewer than 10 commits of about 10 lines each; later: a few hundred lines and 10 commits at most
 - [ ] One logical change per commit; the hook is enabled (`core.hooksPath .githooks`)
 - [ ] A BUGFIX comes with a test that fails without the fix
-- [ ] No notes, logs, experiment scripts, data, local paths, session links or AI co-author trailers
+- [ ] No notes, logs, experiment scripts, data, local paths or session links
 - [ ] I have read and understood every line, and can explain and change it without an AI tool
