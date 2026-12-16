@@ -43,7 +43,7 @@ from dataclasses import dataclass, field
 from itertools import permutations
 from multiprocessing.pool import ThreadPool
 from pathlib import Path
-from typing import Optional, List, Tuple, Callable, Dict
+from typing import Optional, List, Tuple, Callable, Collection, Dict
 
 import numpy as np
 import psutil
@@ -1014,18 +1014,19 @@ class ManageAssetsWidget(WizardWidget):
 class PatternDialog(WizardWidget):
     """
     A wizard dialog to help the user define file patterns for a set of image file paths
-    The dialog scans the source folder to find patterns in the file names and suggests them to the user
+    The dialog scans the folder of the raw data to find patterns in the file names and suggests them to the user
     there must be at least `min_file_number` files in the folder with the extension `tile_extension`
     to trigger the pattern search
     """
-    def __init__(self, src_folder, params, app=None, min_file_number=10, tile_extension='.ome.tif'):
+    def __init__(self, src_folder, params, app=None, min_file_number=10, tile_extension='.ome.tif', *,
+                 scan_folder: Optional[Path] = None, excluded_folders: Collection[Path] = ()):
         """
         Initialize the dialog
 
         Parameters
         ----------
         src_folder: str
-            The source folder to scan for patterns
+            The sample folder, which the paths of the patterns are relative to (when the tiles are in it)
         params: UiParameter (optional)
             The parameters object to use to parametrise the dialog
         app: QApplication (optional)
@@ -1034,7 +1035,13 @@ class PatternDialog(WizardWidget):
             The minimum number of files to trigger the pattern search. Default is 10
         tile_extension: str (optional)
             The extension of the files to consider. Default is '.ome.tif'
+        scan_folder: Path (optional)
+            The folder of the raw data, scanned with the folders below it. Default: src_folder
+        excluded_folders: Collection[Path] (optional)
+            The folders not to scan, e.g. those the workspace writes
         """
+        self.scan_folder: Path = Path(scan_folder if scan_folder is not None else src_folder)
+        self.excluded_folders: Collection[Path] = excluded_folders
         self.min_file_number: int = min_file_number
         self.tile_extension: str = tile_extension
 
@@ -1190,14 +1197,14 @@ class PatternDialog(WizardWidget):
 
         result_widget = tool_box.widget(pattern_idx).result
         result_widget.setTextFormat(Qt.PlainText)  # Avoid conversion to html and stripping of <X,I,2> pattern elements
-        formatted_pattern = pattern.relative_string(self.src_folder)
+        formatted_pattern = pattern.channel_path_string(sample_folder=Path(self.src_folder))
         result_widget.setText(formatted_pattern)
 
         self._fit_to_content()
 
     def get_patterns(self) -> List[PatternFinder]:
         """
-        Scan the current source folder to get the pattern finders for the image files
+        Scan the folder of the raw data to get the pattern finders for the image files
 
         Non blocking to keep the UI responsive
 
@@ -1209,7 +1216,8 @@ class PatternDialog(WizardWidget):
         progress_bar = dlg_help.make_simple_progress_dialog(title='Scanning source folder')
         with ThreadPool(processes=1) as pool:
             result = pool.apply_async(pattern_finders_from_base_dir,
-                                      [self.src_folder, self.min_file_number, self.tile_extension])
+                                      [self.scan_folder, self.min_file_number, self.tile_extension],
+                                      {'excluded_folders': self.excluded_folders})
             while not result.ready():
                 result.wait(0.25)
                 dlg_help.update_pbar(self.app, progress_bar.mainProgressBar, 1)  # TODO: real update

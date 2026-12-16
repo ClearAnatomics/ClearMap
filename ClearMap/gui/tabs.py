@@ -335,7 +335,9 @@ class SampleInfoTab(ExperimentTab):
             return
         dlg = PatternDialog(self.src_folder, self.params,
                             min_file_number=self.main_window.preference_editor.params.pattern_finder_min_n_files,
-                            tile_extension=self.params.shared_sample_params.default_tile_extension)
+                            tile_extension=self.params.shared_sample_params.default_tile_extension,
+                            scan_folder=self.sample_manager.raw_data_folder,
+                            excluded_folders=self.sample_manager.workspace_folders)
         if dlg.exec():
             specs = dlg.get_results()
             self._apply_pattern_specs(specs)

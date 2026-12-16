@@ -23,7 +23,7 @@ class ChannelPatternSpec:
     name: str                 # channel name from the UI
     data_type: str            # selected content type
     extension: str            # e.g. ".ome.tif" (normalized to str)
-    pattern_relpath: str      # pattern string relative to src_folder
+    pattern_relpath: str      # pattern string relative to src_folder, absolute if outside it
 
 
 def _as_list(x):
