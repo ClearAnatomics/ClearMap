@@ -9,15 +9,11 @@ from ClearMap.Utils.exceptions import MissingRequirementException
 from ClearMap.gui.tabs import GroupAnalysisTab
 
 PICKED_CHANNEL = 'CD163'
-OTHER_CHANNEL = 'Yoyo'
 
 
 class FakeGroupAnalysis:
     def __init__(self):
         self.channels_computed = []
-
-    def find_analysable_channels(self, *, density_suffix, groups=None):
-        return [PICKED_CHANNEL, OTHER_CHANNEL]
 
     def compute_p_values(self, comparisons, *, channels, advanced, density_files_suffix):
         self.channels_computed.append(list(channels))
@@ -37,7 +33,6 @@ class FakeMainWindow:
 class FakeGroupAnalysisTab:
     run_p_vals = GroupAnalysisTab.run_p_vals
     channel = GroupAnalysisTab.channel
-    get_analysable_channels = GroupAnalysisTab.get_analysable_channels
 
     def __init__(self, picked_channel):
         self.params = SimpleNamespace(selected_comparisons=[('CTRL', 'TEST')], channel=picked_channel,

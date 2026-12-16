@@ -2203,19 +2203,6 @@ class GroupAnalysisTab(BatchTab):
                                               f'"{self.params.density_suffix}" in the first sample of the groups.')
         return channel
 
-    def get_analysable_channels(self) -> list[str]:
-        """
-        List the channels that have density maps available for analysis.
-
-        .. warning:: Assumes all samples have the same channels.
-
-        Returns
-        -------
-        list of str
-            The list of channels that have density maps available
-        """
-        return self.processor.find_analysable_channels(density_suffix=self.params.density_suffix)
-
     @GenericTab.ui_plot('Plotting density maps')
     def plot_density_maps(self, group_name: str):
         return self.processor.plot_density_maps(
