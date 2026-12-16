@@ -1740,6 +1740,8 @@ def main(app_, splash_):
     gui = GuiController(bus, experiment, tab_registry, group_controller)
 
     app_.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt5'))
+    edit_committed_before_button_press = base_utils.EditCommittedBeforeButtonPress(app_)  # Lives as long as main
+    app_.installEventFilter(edit_committed_before_button_press)
     gui.start(app_, centered=True)
 
     splash_.finish(gui.window)

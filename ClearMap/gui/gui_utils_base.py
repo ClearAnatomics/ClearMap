@@ -17,9 +17,9 @@ import warnings
 from pathlib import Path
 from typing import Optional, Callable
 
-from PyQt5.QtCore import pyqtSignal
+from PyQt5.QtCore import pyqtSignal, QEvent, QObject
 from PyQt5.QtWidgets import QLayout, QApplication, QWidget, \
-    QToolBox  # REFACTOR: local imports or strings for annotations?
+    QToolBox, QAbstractButton  # REFACTOR: local imports or strings for annotations?
 
 # WARNING: declared here for dependency visibility but imported locally where used
 # from ClearMap.gui.pyuic_utils import loadUiType
@@ -308,6 +308,22 @@ def populate_combobox(box: "QComboBox", items: list[str]):
         box.addItems(items)
     finally:
         box.blockSignals(False)
+
+
+class EditCommittedBeforeButtonPress(QObject):
+    """
+    Event filter of the application: a field being edited (a spin box, a line edit...) loses the focus when a button
+    is pressed, before the button handles the click, so its edit is committed (editingFinished) first.
+    A button takes the focus when it is clicked on Linux and Windows, so the field loses it anyway. On macOS a button
+    does not (its style gives buttons Qt::TabFocus): without this, an edit not confirmed with Return or Tab would be
+    ignored by the button clicked next, e.g. a run.
+    """
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.MouseButtonPress and isinstance(watched, QAbstractButton):
+            focused = QApplication.focusWidget()
+            if focused is not None and focused is not watched:
+                focused.clearFocus()  # Sends FocusOut now: the field commits its edit before the click
+        return False  # The press goes on to the button
 
 
 def ensure_qapp() -> QApplication:
