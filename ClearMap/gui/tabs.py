@@ -2232,13 +2232,14 @@ class GroupAnalysisTab(BatchTab):
         if not comparisons:
             self.main_window.popup('No comparisons selected')
             return
+        channel = self.channel
 
         # TODO: set abort callback
         # Busy rather than progress dialog: the progress is that of each comparison, which reports none
         try:
             with self.busy_dialog('Computing the p value maps', f'{len(comparisons)} comparison(s)'):
                 self.processor.compute_p_values(comparisons,
-                                                channels=self.get_analysable_channels(),
+                                                channels=[channel],
                                                 advanced=self.params.compute_sd_and_effect_size,
                                                 density_files_suffix=self.params.density_suffix)
         except GroupStatsError as err:
