@@ -1,6 +1,6 @@
 """
 Before computing the p values of a comparison, the density maps of its samples are checked: each sample whose map has
-another size is named with the size of its map.
+another size is named with the size of its map, each sample without its map with the path of the map looked for.
 """
 from pathlib import Path
 from types import SimpleNamespace
@@ -67,3 +67,14 @@ def test_each_sample_whose_density_map_differs_is_named_with_its_size(sample_dir
 
     assert f'{ctrl_map}: {MAP_SIZE:,}' in str(error.value)
     assert f'{test_map}: {2 * MAP_SIZE:,}' in str(error.value)
+
+
+def test_each_sample_without_its_density_map_is_named(sample_dirs):
+    ctrl_dir, test_dir = sample_dirs
+    save_density_map(ctrl_dir, MAP_SIZE)
+
+    with pytest.raises(GroupStatsError) as error:
+        group_analysis(ctrl_dir, test_dir).density_files_are_comparable([ctrl_dir], [test_dir], CHANNEL, SUFFIX)
+
+    assert str(density_map_path(test_dir)) in str(error.value)
+    assert str(density_map_path(ctrl_dir)) not in str(error.value)

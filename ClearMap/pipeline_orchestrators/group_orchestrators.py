@@ -141,9 +141,14 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
 
     def density_files_are_comparable(self, gp1_dirs, gp2_dirs,
                                      channel: str, suffix: str = '') -> bool:
-        """Raise GroupStatsError if density file sizes differ across groups."""
+        """Raise GroupStatsError if a sample has no density map or if density file sizes differ across groups."""
         gp1_paths = [self._density_asset(d, channel=channel, suffix=suffix).path for d in gp1_dirs]
         gp2_paths = [self._density_asset(d, channel=channel, suffix=suffix).path for d in gp2_dirs]
+        missing_paths = [path for path in gp1_paths + gp2_paths if not path.exists()]
+        if missing_paths:
+            missing = '\n'.join(str(path) for path in missing_paths)
+            raise GroupStatsError(f'No density map for {channel=}, {suffix=} in:\n{missing}\n'
+                                  f'Compute the density maps of these samples, or pick another channel or suffix.')
         sizes = [path.stat().st_size for path in gp1_paths + gp2_paths]
 
         def format_sizes(paths_list):
