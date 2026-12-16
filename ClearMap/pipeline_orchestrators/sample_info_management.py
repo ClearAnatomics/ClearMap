@@ -503,6 +503,15 @@ class SampleManager(OrchestratorBase):
         return plan
 
     @property
+    def raw_data_folder(self) -> Path:
+        """
+        The folder of the raw tiles, ``raw_data_folder`` of the sample config: relative to the sample folder
+        (empty: the sample folder itself) or absolute, e.g. on another, read-only, disk.
+        """
+        folder = self.config.get('raw_data_folder', '')  # Absent from the configs written before it existed
+        return self.cfg_coordinator.base_dir / folder  # An absolute folder replaces the sample folder
+
+    @property
     def prefix(self) -> Optional[str]:
         """
         Get the prefix to use for the files

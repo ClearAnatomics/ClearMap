@@ -21,6 +21,7 @@ properties:
     minItems: 1
     uniqueItems: true
 
+  raw_data_folder:  { type: string }  # Relative to the sample folder ("" is the sample folder) or absolute
   comments:         { type: string }
 
   channels:

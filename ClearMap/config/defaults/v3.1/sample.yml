@@ -6,6 +6,7 @@ base_directory: ""
 sample_id: ""
 use_id_as_prefix: false
 default_tile_extension: [".ome.tif", ".ome.npy"]
+raw_data_folder: ""  # The folder of the raw tiles: relative to the sample folder ("" is the sample folder) or absolute
 comments: ""
 
 templates:

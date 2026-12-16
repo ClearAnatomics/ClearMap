@@ -182,8 +182,13 @@ class ConfigCoordinator(BusSubscriberMixin):
                             renames=committed_channel_renames(rename_map, channels_before, channels_after))
 
     @property
+    def base_dir(self) -> Path:
+        """The folder of the experiment, which holds its configs"""
+        return self._config_repo.base_dir()
+
+    @property
     def workspace_config_path(self):
-        return self._config_repo.base_dir() / 'workspace.yml'
+        return self.base_dir / 'workspace.yml'
 
     @classmethod
     def from_folder(cls, folder: Path, known_names: Optional[Iterable[str]], *,

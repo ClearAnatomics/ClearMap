@@ -156,3 +156,15 @@ def test_cell_filter_distance_from_surface_must_be_a_non_negative_integer(src_di
     cfg['channels']['cells']['cell_filtration']['distance_from_surface_px'] = bad_distance
 
     assert list(validator.iter_errors(cfg)), f'{bad_distance!r} should not be a valid distance from the surface'
+
+
+@pytest.mark.parametrize('raw_data_folder, is_valid', [('', True), ('raw', True), ('/mnt/raw_tiles', True),
+                                                       (None, False), (3, False)])
+def test_the_raw_data_folder_is_a_path(schemas_dir: Path, schema_registry, tmp_repo: Path, raw_data_folder, is_valid):
+    validator = Validator(_load_schema(schemas_dir / 'sample.schema.yaml'), registry=schema_registry)
+    config = _load_yaml(tmp_repo / 'sample.yml')
+    config['raw_data_folder'] = raw_data_folder
+
+    errors = list(validator.iter_errors(config))
+
+    assert (not errors) == is_valid, [error.message for error in errors]
