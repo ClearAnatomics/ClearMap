@@ -65,7 +65,8 @@ from PyQt5.QtWidgets import (QWidget, QDialogButtonBox, QListWidget, QListWidget
 
 from ClearMap import Settings
 from ClearMap.IO.assets_constants import DATA_CONTENT_TYPES
-from ClearMap.IO.tile_patterns import pattern_finders_from_base_dir, ChannelPatternSpec, PatternFinder
+from ClearMap.IO.tile_patterns import (pattern_finders_from_base_dir, ChannelPatternSpec, PatternFinder,
+                                      sample_config_path)
 from ClearMap.config.channel import ChannelId
 from ClearMap.config.compound_keys import compound_channel_parts
 from ClearMap.Utils.exceptions import ClearMapValueError
@@ -1057,9 +1058,31 @@ class PatternDialog(WizardWidget):
         Setup the dialog after creation from the ui file.
         This method is called automatically in the constructor
         """
-        self.n_image_groups = 0
         self.dlg.patternToolBox = QToolBox(parent=self.dlg)
         self.dlg.patternWizardLayout.insertWidget(0, self.dlg.patternToolBox)
+        self._show_patterns()
+
+    @property
+    def raw_data_folder(self) -> str:
+        """The folder scanned, as the sample config holds it (raw_data_folder)"""
+        return sample_config_path(self.scan_folder, sample_folder=Path(self.src_folder))
+
+    def _choose_raw_data_folder(self):
+        folder = QFileDialog.getExistingDirectory(self.dlg, 'Folder of the raw data', str(self.scan_folder))
+        if not folder:  # Cancelled
+            return
+        self.scan_folder = Path(folder)
+        self._show_patterns()
+
+    def _show_patterns(self):
+        """Scan the raw data folder and show one page per pattern found, in place of those shown"""
+        self.dlg.rawDataFolderLineEdit.setText(str(self.scan_folder))
+        tool_box = self.dlg.patternToolBox
+        while tool_box.count():
+            page = tool_box.widget(0)
+            tool_box.removeItem(0)
+            page.deleteLater()
+        self.n_image_groups = 0
         self.patterns_finders = self.get_patterns()
         for pattern_idx, p_finder in enumerate(self.patterns_finders):
             self.add_group()
@@ -1178,6 +1201,7 @@ class PatternDialog(WizardWidget):
         """
         self.dlg.mainButtonBox.button(QDialogButtonBox.Apply).clicked.connect(self.save_results)
         self.dlg.mainButtonBox.button(QDialogButtonBox.Cancel).clicked.connect(self.dlg.close)
+        self.dlg.rawDataFolderPushButton.clicked.connect(self._choose_raw_data_folder)
 
     def validate_pattern(self):
         """

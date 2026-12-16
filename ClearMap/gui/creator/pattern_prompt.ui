@@ -22,6 +22,34 @@
     <enum>QLayout::SetMinAndMaxSize</enum>
    </property>
    <item>
+    <layout class="QHBoxLayout" name="rawDataFolderLayout">
+     <item>
+      <widget class="QLabel" name="rawDataFolderLabel">
+       <property name="text">
+        <string>Raw data folder:</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QLineEdit" name="rawDataFolderLineEdit">
+       <property name="toolTip">
+        <string>The folder scanned for tiles, with the folders below it. Saved in the sample config.</string>
+       </property>
+       <property name="readOnly">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="rawDataFolderPushButton">
+       <property name="text">
+        <string>Browse...</string>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
     <layout class="QVBoxLayout" name="patternWizardLayout">
      <property name="sizeConstraint">
       <enum>QLayout::SetMinAndMaxSize</enum>

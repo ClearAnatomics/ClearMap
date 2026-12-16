@@ -340,7 +340,7 @@ class SampleInfoTab(ExperimentTab):
                             excluded_folders=self.sample_manager.workspace_folders)
         if dlg.exec():
             specs = dlg.get_results()
-            self._apply_pattern_specs(specs)
+            self._apply_pattern_specs(specs, raw_data_folder=dlg.raw_data_folder)
         self.detached = False
 
     def edit_workspace_folders(self) -> None:
@@ -375,7 +375,7 @@ class SampleInfoTab(ExperimentTab):
 
         print(self.sample_manager.workspace.info())
 
-    def _apply_pattern_specs(self, specs: list["ChannelPatternSpec"]):
+    def _apply_pattern_specs(self, specs: list["ChannelPatternSpec"], *, raw_data_folder: str):
         """
         Apply the new/update channels from the Wizard to the params
 
@@ -383,6 +383,8 @@ class SampleInfoTab(ExperimentTab):
         ----------
         specs: list of ChannelPatternSpec
             The list of channel pattern specifications to apply
+        raw_data_folder: str
+            The folder the wizard scanned, as the sample config holds it
         """
         gui = self.main_window.gui_controller
         gui.begin_hydration()  # WARNING: required to avoid collisions with config and UI rebuild
@@ -440,7 +442,8 @@ class SampleInfoTab(ExperimentTab):
                 channels_patch[pattern_spec.name] = entry
 
             # Single submit_patch → adjusters see complete data_types → correct reference resolution
-            self.main_window.experiment_controller.apply_ui_patch({'sample': {'channels': channels_patch}})
+            self.main_window.experiment_controller.apply_ui_patch({'sample': {'raw_data_folder': raw_data_folder,
+                                                                              'channels': channels_patch}})
 
             # Now create UI tabs from the fully reconciled config
             for pattern_spec in specs_sorted:
