@@ -2373,8 +2373,10 @@ class GroupAnalysisParams(BatchParameters):
         # FIXME: do I remove this ?
         self.subscribe(UiBatchGroupsChanged, self._rebuild_comparisons)
 
-    def _ui_to_cfg(self):
-        self._update_value(['comparisons'], self._comparisons_dict())
+    @param_handler
+    def _on_comparison_toggled(self, *_):
+        """The single writer of the comparisons. REPLACE: a comparison unchecked leaves the config"""
+        self._emit_patch(['comparisons'], REPLACE(self._comparisons_dict()))
 
     def cfg_to_ui(self):
         super().cfg_to_ui()
@@ -2437,6 +2439,7 @@ class GroupAnalysisParams(BatchParameters):
         self._cmp_ui.rebuild(self._cmp_model,
                              on_plot_group=(self._on_plot_group or (lambda _g: None)),
                              on_channel_changed=_on_channel_changed,
+                             on_comparison_toggled=self._on_comparison_toggled,
                              suffixes=suffixes,
                              preselected_comparisons=self._cmp_model.selected)
         self.refresh_channels()  # After the suffixes: the channels depend on the one selected

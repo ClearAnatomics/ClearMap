@@ -2334,6 +2334,7 @@ class ComparisonsWidgetAdapter:
 
     def rebuild(self, model: ComparisonsModel, *, on_plot_group: Callable[[str], None],
                 on_channel_changed: Callable[[str], None],
+                on_comparison_toggled: Callable[[bool], None],
                 suffixes: List[str] = None,
                 preselected_comparisons: Optional[List[Pair]] = None) -> None:
 
@@ -2352,6 +2353,7 @@ class ComparisonsWidgetAdapter:
         for i, pair in enumerate(model.all_pairs()):
             chk = QCheckBox(model.serialize_label(pair))
             chk.setChecked(pair in wanted)
+            chk.toggled.connect(on_comparison_toggled)  # After setChecked: the rebuild itself writes nothing
             self._layout.addWidget(chk)
             self._checkboxes.append(chk)
 
