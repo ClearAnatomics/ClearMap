@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Collection, Dict, Iterator, List, Optional
 
 import pandas as pd
 
@@ -12,6 +12,8 @@ from ClearMap.Utils.tag_expression import Expression
 
 
 Pathlike = str | Path
+
+MAX_TILE_FOLDER_DEPTH = 3  # Folders below the one scanned, e.g. raw/<stack>/<channel>: a sample folder holds many
 
 
 ############################################### TILE PATTERNS DISCOVERY ##############################################
@@ -29,17 +31,34 @@ def _as_list(x):
 
 
 def get_tiles_list_from_sample_folder(src_dir: Path, min_file_number: int = 10,
-                                      tile_extensions: List[str] = ['.ome.tif', '.ome.npy']) -> Dict[Path, List[Path]]:
+                                      tile_extensions: List[str] = ['.ome.tif', '.ome.npy'], *,
+                                      excluded_folders: Collection[Path] = (),
+                                      max_depth: int = MAX_TILE_FOLDER_DEPTH) -> Dict[Path, List[Path]]:
+    """
+    The tiles of each folder which holds more than min_file_number of them: src_dir and the folders below it, down to
+    max_depth levels, except the excluded folders (and what they hold) and the hidden ones.
+    Only the first extension of tile_extensions found in a folder is kept.
+    """
     tile_extensions = _as_list(tile_extensions)
+    excluded_folders = {Path(folder) for folder in excluded_folders}
     data_dirs: Dict[Path, List[Path]] = {}
-    for f_path in sorted(src_dir.iterdir()):
-        if f_path.is_dir():
-            for tile_extension in tile_extensions:
-                tiles = sorted(f_path.glob(f'*{tile_extension}'))  # , recursive=True)
-                if tiles and len(tiles) > min_file_number:
-                    data_dirs[f_path] = tiles
-                    break  # Only get the first tile extension found
+    for folder in [src_dir, *_folders_below(src_dir, excluded_folders=excluded_folders, max_depth=max_depth)]:
+        for tile_extension in tile_extensions:
+            tiles = sorted(folder.glob(f'*{tile_extension}'))
+            if tiles and len(tiles) > min_file_number:
+                data_dirs[folder] = tiles
+                break  # Only get the first tile extension found
     return data_dirs
+
+
+def _folders_below(folder: Path, *, excluded_folders: Collection[Path], max_depth: int) -> Iterator[Path]:
+    """The folders below folder, sorted, down to max_depth levels, without the excluded and the hidden ones"""
+    if max_depth <= 0:
+        return
+    for sub_folder in sorted(folder.iterdir()):
+        if sub_folder.is_dir() and sub_folder not in excluded_folders and not sub_folder.name.startswith('.'):
+            yield sub_folder
+            yield from _folders_below(sub_folder, excluded_folders=excluded_folders, max_depth=max_depth - 1)
 
 
 def extract_channel_number(pattern_str: str) -> Optional[int]:
@@ -50,10 +69,11 @@ def extract_channel_number(pattern_str: str) -> Optional[int]:
 
 
 def pattern_finders_from_base_dir(src_dir: Pathlike, min_file_number: int = 10,
-                                  tile_extension: List[str] = ['.ome.tif', '.ome.npy']) -> List["PatternFinder"]:
+                                  tile_extension: List[str] = ['.ome.tif', '.ome.npy'], *,
+                                  excluded_folders: Collection[Path] = ()) -> List["PatternFinder"]:
     src_dir = Path(src_dir)
     data_dirs = get_tiles_list_from_sample_folder(src_dir, min_file_number=min_file_number,
-                                                  tile_extensions=tile_extension)
+                                                  tile_extensions=tile_extension, excluded_folders=excluded_folders)
     finders = []
     for path in data_dirs.keys():
         sub_dir = path.relative_to(src_dir)
