@@ -194,7 +194,11 @@ class OrthoViewer:
         """
         for i, rng in enumerate(ranges):
             region_item = self.linear_regions[i]
-            region_item.setRegion(rng)
+            was_blocked = region_item.blockSignals(True)  # Showing the ranges of the config is not an edit to save
+            try:
+                region_item.setRegion(rng)
+            finally:
+                region_item.blockSignals(was_blocked)
             self.__update_range(region_item, axis=i)
 
     def __update_range(self, region_item, axis=0):
@@ -212,6 +216,15 @@ class OrthoViewer:
                 rng = [self.params.scale_axis(val, 'xyz'[axis]) for val in rng]
             setattr(self.params, f'crop_{"xyz"[axis]}', rng)
 
+    def __save_range(self, region_item, axis=0):
+        """
+        The user finished dragging a region: its range is saved in the config. Setting the spin boxes of the range
+        saves nothing, a compound box saves when the user finishes editing it.
+        """
+        self.__update_range(region_item, axis=axis)
+        if self.params is not None:
+            self.params.handle_widget_changed(attr_name=f'crop_{"xyz"[axis]}')
+
     def add_regions(self):  # FIXME: improve documenation
         """
         Add the interactive linear-region overlays to each orthogonal view.
@@ -220,7 +233,8 @@ class OrthoViewer:
         for i, dv in enumerate(self.dvs):
             transparency = '4B'  # 75% transparency
             linear_region = pg.LinearRegionItem([0, self.shape[i]], brush=DarkPalette.COLOR_BACKGROUND_2 + transparency)
-            linear_region.sigRegionChanged.connect(functools.partial(self.__update_range, axis=i))
+            linear_region.sigRegionChanged.connect(functools.partial(self.__update_range, axis=i))  # Shown live
+            linear_region.sigRegionChangeFinished.connect(functools.partial(self.__save_range, axis=i))
             self.linear_regions.append(linear_region)
             dv.view.addItem(linear_region)
 
