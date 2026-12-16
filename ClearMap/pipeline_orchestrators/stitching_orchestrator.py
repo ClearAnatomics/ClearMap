@@ -82,6 +82,9 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         self.register_in_workspace()
         self._setup_done = True
 
+    # TODO: the converted tiles, and the columns of stack_columns, are written next to the raw tiles. When the raw data
+    #  folder (raw_data_folder of the sample config) is on a read-only disk, they must be written in the sample folder,
+    #  and the layouts of the stitching must follow them there.
     def convert_tiles_channel(self, channel, _force=False):
         self.stack_columns(channel)  # Tiles of one file per plane: their columns are converted
         if self.config['channels'][channel].get('use_npy', False) or _force:
