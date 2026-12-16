@@ -1,10 +1,12 @@
-"""The comparisons checked in the group analysis tab are saved; one unchecked leaves the config"""
+"""The comparisons checked in the group analysis tab are saved; one unchecked leaves the config.
+A change of the groups keeps the comparisons checked."""
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import pytest
 
 from ClearMap.Utils.event_bus import EventBus
+from ClearMap.Utils.events import UiBatchGroupsChanged
 from ClearMap.config.config_adjusters.patch_ops import deep_merge
 from ClearMap.gui import params, params_interfaces, widgets
 from ClearMap.gui.params import GroupAnalysisParams
@@ -127,3 +129,12 @@ def test_showing_the_comparisons_of_the_config_writes_nothing(monkeypatch, qt_ap
 
     assert tab.comparisons.check_box(CTRL_VS_TEST).isChecked()
     assert tab.patches == []
+
+
+def test_a_change_of_the_groups_keeps_the_comparisons_checked(monkeypatch, qt_application):
+    tab = open_group_analysis(monkeypatch, comparisons={})
+    tab.comparisons.check_box(CTRL_VS_TEST).setChecked(True)
+
+    tab.bus.publish(UiBatchGroupsChanged(dict(GROUPS)))  # e.g. a sample added to a group
+
+    assert tab.comparisons.check_box(CTRL_VS_TEST).isChecked()

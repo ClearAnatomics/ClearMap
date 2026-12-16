@@ -2425,7 +2425,7 @@ class GroupAnalysisParams(BatchParameters):
         self._on_plot_group = handler
 
     def _rebuild_comparisons(self, event: Optional[UiBatchGroupsChanged] = None):
-        self._rebuild_comparisons_core(preselected=self._cmp_model.selected)
+        self._rebuild_comparisons_core(preselected=self.selected_comparisons)  # As ticked, not as last built
 
     def _rebuild_comparisons_core(self, *, preselected: Optional[list[Pair]] = None):
         self._cmp_model.group_names = list(self.group_names)
