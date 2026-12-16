@@ -305,7 +305,8 @@ def discover_import_tasks(entry_file: Path) -> List[ImportTask]:
 
     import_tasks: List[ImportTask] = []
     for m in ordered:
-        if m not in set(sys.modules):
+        # A compiled module (no source file) is left to the module which imports it, which sets up its compilation
+        if m not in set(sys.modules) and _module_to_path(m) is not None:
             import_tasks.append(ImportTask.module_only(m))
 
     return import_tasks
