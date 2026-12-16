@@ -233,6 +233,10 @@ class OrthoViewer:
         for i, dv in enumerate(self.dvs):
             transparency = '4B'  # 75% transparency
             linear_region = pg.LinearRegionItem([0, self.shape[i]], brush=DarkPalette.COLOR_BACKGROUND_2 + transparency)
+            # WARNING: the live updates of a drag set the spin boxes of the range (doublets) without saving: a
+            #  compound box saves when the user finishes editing it (editingFinished), never on setValue. Only
+            #  __save_range saves, once, at the end of the drag. If compound boxes ever save on valueChanged, each move
+            #  of the mouse here writes the config: make these live updates silent in the same change.
             linear_region.sigRegionChanged.connect(functools.partial(self.__update_range, axis=i))  # Shown live
             linear_region.sigRegionChangeFinished.connect(functools.partial(self.__save_range, axis=i))
             self.linear_regions.append(linear_region)
