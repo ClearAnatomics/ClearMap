@@ -142,24 +142,17 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
     def density_files_are_comparable(self, gp1_dirs, gp2_dirs,
                                      channel: str, suffix: str = '') -> bool:
         """Raise GroupStatsError if density file sizes differ across groups."""
-        sizes = []
-        for d in list(gp1_dirs) + list(gp2_dirs):
-            asset = self._density_asset(d, channel=channel, suffix=suffix or None)
-            sizes.append(asset.path.stat().st_size)
+        gp1_paths = [self._density_asset(d, channel=channel, suffix=suffix).path for d in gp1_dirs]
+        gp2_paths = [self._density_asset(d, channel=channel, suffix=suffix).path for d in gp2_dirs]
+        sizes = [path.stat().st_size for path in gp1_paths + gp2_paths]
 
         def format_sizes(paths_list):
             return '\t\n'.join([f'{f_p}: {f_p.stat().st_size:,}' for f_p in paths_list])
 
-        def _resolve_density_path(folder):
-            asset = self._density_asset(d, channel=channel, suffix=suffix)
-            return asset.path
-
         if not all(math.isclose(s, sizes[0], abs_tol=FILE_SIZE_TOLERANCE) for s in sizes):
-            gp1_f_list = [_resolve_density_path(d) for d in gp1_dirs]
-            gp2_f_list = [_resolve_density_path(d) for d in gp2_dirs]
             raise GroupStatsError(f'Density file sizes differ for {channel=}, sizes differ\n'
-                                  f'Group 1: \t\n{format_sizes(gp1_f_list)}\n'
-                                  f'Group 2: \t\n{format_sizes(gp2_f_list)}\n')
+                                  f'Group 1: \t\n{format_sizes(gp1_paths)}\n'
+                                  f'Group 2: \t\n{format_sizes(gp2_paths)}\n')
         return True
 
     def check_ids_are_unique(self, gp1_dirs, gp2_dirs) -> None:
