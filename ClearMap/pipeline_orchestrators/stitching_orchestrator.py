@@ -12,7 +12,7 @@ from ClearMap.Alignment.Stitching import stitching_wobbly as stitching_wobbly
 from ClearMap.Alignment.Stitching import stitching_rigid as stitching_rigid
 
 from ClearMap.IO import conversion, io_ops, source_geometry
-from ClearMap.IO.assets_constants import EXTENSIONS
+from ClearMap.IO.assets_constants import EQUIVALENT_EXTENSIONS, EXTENSIONS
 from ClearMap.IO import IO as clearmap_io
 from ClearMap.IO.FileUtils import link_or_copy
 from ClearMap.IO.source.backends.tif_backend import parse_ome_info
@@ -328,9 +328,10 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         Import channel data into the workspace's stitched location when
         there is no X/Y tiling
 
-        For single regular files (pre-stitched data), avoids a full copy
-        by using a hardlink (same filesystem, zero extra space) or
-        symlink (cross-filesystem) as fallback.
+        For single regular files (pre-stitched data) already in the format of the stitched asset,
+        avoids a full copy by using a hardlink (same filesystem, zero extra space) or
+        symlink (cross-filesystem) as fallback. A link only renames: a file in another format
+        (a tif for an npy asset) is converted instead.
 
         Parameters
         ----------
@@ -352,12 +353,12 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
         if stitched_path.exists():
             return  # idempotent
 
-        if raw_asset.is_regular_file and raw_asset.exists():
-            # Single file (pre-stitched) — link, don't copy
-            stitched_path.parent.mkdir(parents=True, exist_ok=True)
+        stitched_path.parent.mkdir(parents=True, exist_ok=True)
+        if raw_asset.is_regular_file and raw_asset.exists() and _have_same_format(raw_asset.path, stitched_path):
+            # Single file (pre-stitched) in the format of the asset — link, don't copy
             link_or_copy(raw_asset.path.resolve(), stitched_path)
         else:
-            # Stacked planes or other convertible format
+            # Stacked planes, or a file in another format than the asset (a link would only rename it)
             try:
                 conversion.convert(str(raw_asset.path), str(stitched_path))
             except FileNotFoundError as err:
@@ -778,6 +779,17 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
 # Tile extensions the stitching backend can handle. Tile discovery reports the full compound
 # extension of the microscope tiles (.ome.tif, .ome.npy), so those are part of the choices.
 STITCHABLE_TILE_EXTENSIONS = (*EXTENSIONS['image'], '.ome.tif', '.ome.npy')
+
+
+def _have_same_format(path, other_path) -> bool:
+    """Whether two image files hold the same format, by extension (see EQUIVALENT_EXTENSIONS: .tif is .tiff)"""
+    def format_of(file_path):
+        suffix = Path(file_path).suffix.lower()
+        for equivalents in EQUIVALENT_EXTENSIONS:
+            if suffix in equivalents:
+                return equivalents[0]
+        return suffix
+    return format_of(path) == format_of(other_path)
 
 
 def supports_auto_overlap(extension: str) -> bool:

@@ -13,6 +13,12 @@ EXTENSIONS = {
     'error_log': ['.html'],
 }
 
+# Extensions which are spellings of one format. The first of a group stands for it.
+# Add a group here when a format has a second extension: nothing else needs to change.
+EQUIVALENT_EXTENSIONS = (
+    ('.tif', '.tiff'),
+)
+
 COMPRESSION_ALGORITHMS = ('gzip', 'bz2', 'zip', 'lzma')
 # OPTIMISE: add support for pbzip2, pigz, plzip
 
