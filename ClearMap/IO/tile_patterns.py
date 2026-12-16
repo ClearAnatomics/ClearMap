@@ -61,6 +61,17 @@ def _folders_below(folder: Path, *, excluded_folders: Collection[Path], max_dept
             yield from _folders_below(sub_folder, excluded_folders=excluded_folders, max_depth=max_depth - 1)
 
 
+def sample_config_path(path: Path, *, sample_folder: Path) -> str:
+    """
+    A path as the sample config holds it: relative to sample_folder if it is in it, so that the sample folder can be
+    moved ('' for the sample folder itself), absolute otherwise.
+    """
+    path = Path(path)
+    if path == Path(sample_folder):
+        return ''
+    return str(path.relative_to(sample_folder)) if path.is_relative_to(sample_folder) else str(path)
+
+
 def extract_channel_number(pattern_str: str) -> Optional[int]:
     match = re.search(r'(?:_)?[cC](\d{1,2})\b', pattern_str)
     if match:
@@ -124,6 +135,10 @@ class Pattern(Expression):
     def relative_string(self, base_dir: Path) -> str:
         """Return the pattern string relative to base_dir."""
         return str(Path(self.string()).relative_to(base_dir))
+
+    def channel_path_string(self, *, sample_folder: Path) -> str:
+        """The pattern as the path of a channel in the sample config (see sample_config_path)"""
+        return sample_config_path(Path(self.string()), sample_folder=sample_folder)
 
     def assign_axes_from_combo(self, axis_names: list[str]) -> None:
         """axis_names is a list like ['Z','Y','X'] mapped to existing tag slots."""

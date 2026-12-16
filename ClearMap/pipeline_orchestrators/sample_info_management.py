@@ -94,7 +94,7 @@ import ClearMap.Alignment.Resampling as resampling
 # noinspection PyPep8Naming
 from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.IO.workspace_asset import expression_is_tiled, Asset
-from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE
+from ClearMap.IO.assets_constants import CONTENT_TYPE_TO_PIPELINE, RESOURCE_TYPE_TO_FOLDER
 from ClearMap.config.sample_channels import (can_join_workspace, channel_can_join_workspace, channels_of_the_pipeline,
                                              data_types_of_the_channels)
 
@@ -510,6 +510,16 @@ class SampleManager(OrchestratorBase):
         """
         folder = self.config.get('raw_data_folder', '')  # Absent from the configs written before it existed
         return self.cfg_coordinator.base_dir / folder  # An absolute folder replaces the sample folder
+
+    @property
+    def workspace_folders(self) -> list[Path]:
+        """
+        The folders of its own the workspace writes in the sample folder (e.g. the config snapshots), which hold no
+        raw data. The layout of the workspace, or the default one before the workspace exists.
+        """
+        layout = self.resource_type_to_folder or RESOURCE_TYPE_TO_FOLDER
+        return [self.cfg_coordinator.base_dir / folder for resource_type, folder in layout.items()
+                if folder and resource_type != 'raw']
 
     @property
     def prefix(self) -> Optional[str]:

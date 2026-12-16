@@ -29,3 +29,21 @@ def test_an_absolute_raw_data_folder_is_used_as_it_is(experiment, sample_manager
 
     assert sample_manager.raw_data_folder == other_disk
     assert Path(sample_manager.config['raw_data_folder']).is_absolute()  # Kept as given, resolved where used
+
+
+def test_the_workspace_folders_are_its_folders_in_the_sample_folder_but_the_raw_one(experiment, sample_manager,
+                                                                                     tmp_path):
+    layout = dict(sample_manager.workspace.resource_type_to_folder, atlas='atlas_files')
+    sample_manager.set_resource_type_to_folder(layout, migrate=True)
+
+    folders = sample_manager.workspace_folders
+
+    assert tmp_path / 'atlas_files' in folders  # The layout of this workspace, not the default one
+    assert tmp_path / 'config_snapshots' in folders
+    assert tmp_path not in folders  # The resources kept in the sample folder itself, the raw data among them
+
+
+def test_a_raw_folder_of_the_workspace_is_not_one_of_its_own_folders(sample_manager, tmp_path):
+    sample_manager.resource_type_to_folder = {'raw': 'raw_tiles', 'atlas': 'atlas', 'logs': ''}
+
+    assert sample_manager.workspace_folders == [tmp_path / 'atlas']
