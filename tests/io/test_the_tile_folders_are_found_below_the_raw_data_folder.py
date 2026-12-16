@@ -22,8 +22,8 @@ def write_tiles(folder: Path) -> Path:
     return folder
 
 
-def tile_folders_found(scanned_folder: Path, **kwargs) -> list[str]:
-    finders = pattern_finders_from_base_dir(scanned_folder, min_file_number=MIN_FILE_NUMBER, **kwargs)
+def tile_folders_found(scanned_folder: Path, min_file_number=MIN_FILE_NUMBER, **kwargs) -> list[str]:
+    finders = pattern_finders_from_base_dir(scanned_folder, min_file_number=min_file_number, **kwargs)
     return sorted(str(Path(finder.pattern.relative_string(scanned_folder)).parent) for finder in finders)
 
 
@@ -55,3 +55,10 @@ def test_the_tiles_deeper_than_the_depth_limit_are_not_found(tmp_path):
     write_tiles(deepest_found)
 
     assert tile_folders_found(tmp_path) == [str(deepest_found.relative_to(tmp_path))]
+
+
+def test_a_folder_with_exactly_the_minimum_number_of_tiles_is_found(tmp_path):
+    write_tiles(tmp_path / 'raw' / 'cfos')  # 12 tiles
+
+    assert tile_folders_found(tmp_path, min_file_number=12) == ['raw/cfos']
+    assert tile_folders_found(tmp_path, min_file_number=13) == []

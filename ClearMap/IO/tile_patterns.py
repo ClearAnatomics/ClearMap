@@ -35,7 +35,7 @@ def get_tiles_list_from_sample_folder(src_dir: Path, min_file_number: int = 10,
                                       excluded_folders: Collection[Path] = (),
                                       max_depth: int = MAX_TILE_FOLDER_DEPTH) -> Dict[Path, List[Path]]:
     """
-    The tiles of each folder which holds more than min_file_number of them: src_dir and the folders below it, down to
+    The tiles of each folder which holds at least min_file_number of them: src_dir and the folders below it, down to
     max_depth levels, except the excluded folders (and what they hold) and the hidden ones.
     Only the first extension of tile_extensions found in a folder is kept.
     """
@@ -45,7 +45,7 @@ def get_tiles_list_from_sample_folder(src_dir: Path, min_file_number: int = 10,
     for folder in [src_dir, *_folders_below(src_dir, excluded_folders=excluded_folders, max_depth=max_depth)]:
         for tile_extension in tile_extensions:
             tiles = sorted(folder.glob(f'*{tile_extension}'))
-            if tiles and len(tiles) > min_file_number:
+            if tiles and len(tiles) >= min_file_number:
                 data_dirs[folder] = tiles
                 break  # Only get the first tile extension found
     return data_dirs
