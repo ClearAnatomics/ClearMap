@@ -614,7 +614,6 @@ class StitchingProcessor(IndependentChannelsPipelineOrchestrator):
     def stitch_channel_wobbly(self, channel, _force=False):  # Warning, will stitch channel on its own
         def get_layout_path(layout_sub_type):
             return self.get_path('layout', channel=channel, asset_sub_type=layout_sub_type)
-# FIXME: check if ui_to_cfg is needed
         if not self.channel_was_stitched_rigid(channel):
             raise MissingRequirementException(f'Channel {channel} not stitched rigid yet')
         self.set_watcher_step('Stitching wobbly')

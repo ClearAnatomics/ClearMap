@@ -23,7 +23,6 @@ class PreferenceUi(GenericDialog):
 
         self.setup_preferences(**kwargs)
 
-        # self.ui.buttonBox.connectApply(self.params.ui_to_cfg)
         self.ui.buttonBox.connectOk(self.apply_prefs_and_close)
         self.ui.buttonBox.connectCancel(self.ui.close)
 
@@ -73,6 +72,5 @@ class PreferenceUi(GenericDialog):
         return self.ui.exec()
 
     def apply_prefs_and_close(self):
-        # self.params.ui_to_cfg()
         self.ui.close()
         self.main_window.reload_prefs()  # REFACTOR: use event bus?
