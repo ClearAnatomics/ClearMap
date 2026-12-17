@@ -143,7 +143,7 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     seeds = io_ops.open_ro(seeds)
     mask = None if threshold is None else source > threshold
     if seeds_as_labels:
-        peaks = seeds
+        peaks = np.asarray(seeds)  # The watershed takes anything else than an array for a number of seeds
     else:
         peaks = labeled_pixels_from_centers(seeds, np.arange(1, seeds.shape[0]+1), source.shape)
 
