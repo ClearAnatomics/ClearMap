@@ -34,6 +34,12 @@ import scipy.ndimage.measurements
 import ClearMap.Utils.Timer as tmr
 import ClearMap.Utils.HierarchicalDict as hdict
 from ClearMap.IO import io_ops
+from ClearMap.Utils.exceptions import ClearMapValueError
+
+# The labels of the watershed. scikit-image < 0.21 cast its markers to int32; from 0.21 the labels keep the dtype of the
+# markers, and every array of the watershed which holds labels with them (the masked markers, the padded output, its
+# cropped copy): int64 markers made the cell detection peak about 1.45 times higher
+WATERSHED_LABEL_DTYPE = np.int32
 
 ##############################################################################
 # Cell shape detection
@@ -142,10 +148,16 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     source = io_ops.read(source)
     seeds = io_ops.open_ro(seeds)
     mask = None if threshold is None else source > threshold
-    if seeds_as_labels:
-        peaks = np.asarray(seeds)  # The watershed takes anything else than an array for a number of seeds
+    max_label = int(np.asarray(seeds).max(initial=0)) if seeds_as_labels else seeds.shape[0]
+    if max_label > np.iinfo(WATERSHED_LABEL_DTYPE).max:
+        raise ClearMapValueError(f'Shape detection labels its seeds as {np.dtype(WATERSHED_LABEL_DTYPE)}, which holds '
+                                 f'labels up to {np.iinfo(WATERSHED_LABEL_DTYPE).max}; got {max_label} seeds. '
+                                 f'Detect the shapes in smaller blocks.')
+    if seeds_as_labels:  # An array: the watershed takes anything else for a number of seeds. No copy if int32 already
+        peaks = np.asarray(seeds).astype(WATERSHED_LABEL_DTYPE, copy=False)
     else:
-        peaks = labeled_pixels_from_centers(seeds, np.arange(1, seeds.shape[0]+1), source.shape)
+        peaks = labeled_pixels_from_centers(seeds, np.arange(1, max_label + 1, dtype=WATERSHED_LABEL_DTYPE),
+                                            source.shape)
 
     # We check that source has no 0 value otherwise the map source -> -source is not necessarily decreasing, e.g. for source.dtype=uint16.
     if np.any(source == 0) and np.issubdtype(source.dtype,np.unsignedinteger):
