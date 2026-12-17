@@ -14,15 +14,16 @@ ALL = (slice(None),) * 3
 BACKGROUND_LEVEL = 100
 CELL_LEVEL = 1000
 BACKGROUND_CORRECTION = dict(shape=(5, 5), form='Disk', save=False)
+SHAPE_DETECTION = dict(threshold=0, save=False)
 
 
-def _detect_cells(background_correction, measure):
+def _detect_cells(background_correction, measure, *, shape_detection=SHAPE_DETECTION):
     image = np.full((21, 21, 9), BACKGROUND_LEVEL, dtype=np.uint16)
     image[8:11, 8:11, 3:6] = CELL_LEVEL
     parameter = dict(illumination_correction=None, background_correction=background_correction, equalization=None,
                      dog_filter=None,
                      maxima_detection=dict(h_max=None, shape=5, threshold=0, valid=True, save=False),
-                     shape_detection=dict(threshold=0, save=False),
+                     shape_detection=shape_detection,
                      intensity_detection=dict(method='max', shape=3, measure=measure))
     return Cells.detect_cells_block(block.Block(source=clearmap_io.as_source(image), slicing=ALL, valid_slicing=ALL),
                                     parameter=parameter, n_threads=1)
@@ -58,3 +59,10 @@ def test_the_size_of_a_cell_is_an_integer_number_of_voxels():
 
     assert cells['size'].dtype == np.int64
     assert cells.loc[cells['source'].idxmax(), 'size'] == 3 * 3 * 3
+
+
+def test_without_shape_detection_the_intensity_is_measured_around_the_center():
+    """The search radius of the measurement around each center is intensity_detection['shape']"""
+    cells = _detect_cells(BACKGROUND_CORRECTION, measure=['source'], shape_detection=None)
+
+    assert cells['source'].max() == CELL_LEVEL
