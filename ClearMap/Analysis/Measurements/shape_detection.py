@@ -29,7 +29,6 @@ import warnings
 import numpy as np
 
 import skimage.morphology
-import scipy.ndimage.measurements
 
 
 import ClearMap.Utils.Timer as tmr
@@ -287,6 +286,47 @@ def find_size(label, max_label=None, verbose=False):
     return sizes
 
 
+def _labelled_voxels(source, label, max_label):
+    """The labels and the values of the voxels labelled 1 to max_label, in C order"""
+    flat_labels = np.asarray(label).ravel()
+    labelled = np.flatnonzero(flat_labels)
+    labelled = labelled[flat_labels[labelled] <= max_label]
+    return flat_labels[labelled], np.asarray(source).ravel()[labelled]
+
+
+def _sum_by_label(labels, values, max_label):
+    """The sum of each label 1 to max_label, in float64. The values of a label are added in C order (np.bincount), the
+    order of scipy.ndimage.sum: float sums are equal to its sums to the last bit"""
+    return np.bincount(labels, weights=values, minlength=max_label + 1)[1:]
+
+
+def _mean_by_label(labels, values, max_label):
+    """The mean of each label in float64: the sum over the count, NaN for a label without voxels"""
+    counts = count_voxels_by_label(labels, max_label=max_label)[1:]
+    return _sum_by_label(labels, values, max_label) / counts.astype(np.float64)
+
+
+def _max_by_label(labels, values, max_label):
+    """The maximum of each label, in the dtype of the values: NaN for a label with a NaN (np.maximum), 0 for a label
+    without voxels"""
+    maxima = np.zeros(max_label + 1, dtype=values.dtype)  # A label without voxels keeps 0
+    maxima[labels] = values  # Each label starts from one of its own values (any of them)
+    # np.maximum.at applies np.maximum in place for each voxel in turn, also when an index repeats (a label has many
+    # voxels): maxima[labels[i]] = np.maximum(maxima[labels[i]], values[i]). The buffered
+    # maxima[labels] = np.maximum(maxima[labels], values) would keep the last voxel of each label, not its maximum
+    np.maximum.at(maxima, labels, values)
+    return maxima[1:]
+
+
+def _min_by_label(labels, values, max_label):
+    """The minimum of each label, in the dtype of the values: NaN are skipped unless a label has only NaN (np.fmin), 0
+    for a label without voxels"""
+    minima = np.zeros(max_label + 1, dtype=values.dtype)  # A label without voxels keeps 0
+    minima[labels] = values  # Each label starts from one of its own values (any of them)
+    np.fmin.at(minima, labels, values)  # In place for each voxel in turn, as np.maximum.at in _max_by_label
+    return minima[1:]
+
+
 def find_intensity(source, label, max_label=None, method='sum', verbose=False):
     """
     Find integrated intensity given object shapes as labeled image.
@@ -319,18 +359,20 @@ def find_intensity(source, label, max_label=None, method='sum', verbose=False):
 
     if max_label is None:
         max_label = label.max()
+    max_label = int(max_label)
 
+    # Each measure reads the labelled voxels only, a few percent of a block. scipy.ndimage.sum, mean, maximum and
+    # minimum would read the whole block, and sort it for the maximum and the minimum (7 times a uint16 block)
     measure_functions = {
-      'sum': scipy.ndimage.measurements.sum,
-      'mean': scipy.ndimage.measurements.mean,
-      'max': scipy.ndimage.measurements.maximum,
-      'min': scipy.ndimage.measurements.minimum
+        'sum': _sum_by_label,
+        'mean': _mean_by_label,
+        'max': _max_by_label,
+        'min': _min_by_label,
     }
-
-    try:
-        intensities = measure_functions[method](source, labels=label, index=np.arange(1, max_label + 1))
-    except KeyError:
-        raise RuntimeError(f'Unknown method {method}, expected one of {measure_functions.keys()}')
+    if method not in measure_functions:
+        raise ClearMapValueError(f'Unknown intensity method {method!r}, expected one of {sorted(measure_functions)}')
+    labels, values = _labelled_voxels(source, label, max_label)
+    intensities = measure_functions[method](labels, values, max_label)
 
     if verbose:
         timer.print_elapsed_time(head='Intensity detection')
