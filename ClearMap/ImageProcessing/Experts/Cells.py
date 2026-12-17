@@ -392,14 +392,19 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
     corrected = run_step('illumination_correction', np.array(source.array),
                          ic.correct_illumination, **default_step_params)
 
+    # Each intermediate image is dropped once the next step has it (run_step cannot drop the names of this function):
+    # a step to measure is kept in steps_to_measure. The block holds one image at a time, not one per step
     background = run_step('background_correction', corrected, remove_background,
                           remove_previous_result=True, **default_step_params)
+    del corrected
 
     equalized = run_step('equalization', background, equalize, remove_previous_result=True,
                          extra_kwargs={'mask': None}, **default_step_params)
+    del background
 
     dog = run_step('dog_filter', equalized, dog_filter,  # TODO: DoG filter != .title()
                    remove_previous_result=True, **default_step_params)
+    del equalized
 
     # Maxima detection
     parameter_maxima = parameter.get('maxima_detection')
@@ -421,14 +426,14 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
             if parameter_shape:
                 threshold = parameter_shape.get('threshold', 0)
                 print(f'{prefix}masking maxima centers by (dog > {threshold}) for shape detection')
-                mask = dog > threshold
-                maxima = maxima * mask
+                maxima = maxima * (dog > threshold)
 
             # We treat the eventuality of connected components of size>1 in the mask (maxima>0);
             # the choice of the structure matrix for connectivity could need discussion.
             # with no further adaptation the maxima_labeling consumes too much memory
             maxima_labels, _ = ndi.label(maxima, structure=np.ones((3,) * 3, dtype='bool'))
             centers = np.vstack(md.label_representatives(maxima_labels)).transpose()
+            del maxima_labels  # As big as the block (int32), and only the centers are used
             # we could come back to the ancient version
             # centers = ap.where(maxima, processes=n_threads).array 
         del maxima
