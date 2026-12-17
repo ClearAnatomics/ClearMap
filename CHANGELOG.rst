@@ -14,6 +14,10 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
   (the default) could be misplaced by several pixels at their seams. Stitch these channels again, and the channels
   which use their layout (the rigid alignment can be skipped: its result is reused), then compute again what was
   computed from them.
+- Stitching: with the overlaps of the tiles on ``auto`` (read from the OME metadata) and the projection thickness on
+  ``auto``, the defaults, the rigid alignment failed since 3.1.0 ("slice indices must be integers or None"): the
+  metadata give the overlap in fractions of a pixel. The overlap is rounded to whole pixels again, as in 2.1 and 3.0;
+  3.1.0 to 3.1.5 truncated it for the layout, so it may be one pixel larger than with these versions.
 - Registration: channels created together with their data types (``Auto detect raw file patterns`` in the sample tab)
   follow the reference channel. They kept an undecided partner and the parameter files of a channel aligned with
   another one, so the reference channel, once aligned with the atlas by hand, was aligned by an affine transform only,
@@ -21,11 +25,29 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
   files of the new partner, unless the files were set by hand.
 - Registration: before aligning a channel with the atlas without a B-spline step, ``Run registration`` asks: add the
   B-spline step to its parameter files, proceed anyway, or cancel. This also repairs the experiments set up before.
+- Upgrade of an experiment from 3.0:
+
+  - a channel acquired with its partner (``intrinsically aligned`` in 3.0) no longer stops the experiment from
+    opening ("is not valid under any of the given schemas");
+  - the binarization settings of the vasculature channels (clip range, threshold, steps) are kept: they were
+    replaced by the defaults, without a warning;
+  - the vein radii of the vessel type postprocessing are converted to µm with the resolution of the vessels channel
+    (a fixed 1.9 µm per voxel was used);
+  - the performance settings of 3.0 (processes and block sizes, in the machine config, the tract map and the
+    colocalization) are kept: 3.1 used its defaults.
+
+  An experiment upgraded with 3.1.0 to 3.1.5 can be upgraded again from its ``.cfg`` files, which the upgrade keeps:
+  move its ``.yml`` config files out of its folder and open it (the changes made in 3.1 since are lost).
+- First launch: the machine config of 3.0 (verbosity, start folder, temporary folder, elastix path, ...) is carried
+  over to 3.1, instead of the defaults. A user who already launched 3.1 keeps the machine config 3.1 wrote: set it
+  again in the preferences.
+- Preferences: the verbosity Warning and Fatal are accepted: a machine config with either could not be loaded.
 - Which ClearMap runs: Help > About, the console at start-up, the top of the logs of each experiment and the technical
-  details of the error dialog give the version, commit and folder of the ClearMap which runs, and its Python (the home
-  folder written ``~``); the error dialog asks before including them. The commit is read from git in a clone, and an
-  installed copy knows the commit it was built from (``setup.py`` records it, also from the zip of a commit).
-  ``install_gui.sh`` no longer writes ``ClearMap/config/commit_info.py``.
+  details of the error dialog give the version, commit and folder of the ClearMap which runs, and its Python; the error
+  dialog asks before including them. The technical details write the home folder ``~``, in the error and its
+  traceback too. The commit is read from git in a clone, and an installed copy knows the commit it was built from
+  (``setup.py`` records it, also from the zip of a commit). ``install_gui.sh`` no longer writes
+  ``ClearMap/config/commit_info.py``.
 - Launcher: the menu entry starts ``clearmap-ui`` in the conda environment the installer created (it activated an
   environment named ``ClearMapUi`` and ran ``clear_map_ui``, so it could start another install of ClearMap, or
   nothing). Run ``install_gui.sh`` again to update the menu entry.
