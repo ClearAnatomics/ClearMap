@@ -222,8 +222,13 @@ def label_representatives(A:np.ndarray,eliminate_zero_label=True)->tuple[np.ndar
         coordinate of the kth point is the kth entry of the ith array in 
         the tuple.
     """
-    labels,indices = np.unique(A,return_index=True)
+    flat = A.ravel()  # A view of a contiguous array, np.unique would flatten it anyway
     if eliminate_zero_label:
-        indices = indices[np.where(labels)]
-    multi_indices = np.unravel_index(indices,A.shape)
-    return multi_indices
+        # The first voxel of each label among the labelled ones: the same as the first in the whole array, without
+        # sorting the whole array (np.unique sorts a copy of all the voxels and their positions: 4.5 times the labels)
+        labelled = np.flatnonzero(flat)
+        _, first_labelled = np.unique(flat[labelled], return_index=True)  # indices withing the non-zero voxels
+        indices = labelled[first_labelled]  # global indices in the flattened array
+    else:
+        _, indices = np.unique(flat, return_index=True)
+    return np.unravel_index(indices, A.shape)  # multidimensional indices of the representatives in the original array
