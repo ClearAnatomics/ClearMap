@@ -14,13 +14,15 @@ from pathlib import Path
 
 from packaging.version import Version
 
+from ClearMap._version import CURRENT_CONFIG_VERSION
+from ClearMap.Utils.versions import as_version
 from ClearMap.config.config_handler import ConfigHandler, ALTERNATIVES_REG, LEGACY_SECTIONS
 
 CFG_DIR = Path(inspect.getfile(inspect.currentframe())).resolve().parent
 CLEARMAP_DIR = str(CFG_DIR.parent.parent)  # used by shell script
 
 
-def update_default_config():  # FIXME: add carry over of previous version settings
+def update_default_config():
     for cfg_name in ALTERNATIVES_REG.canonical_config_names:
         if ALTERNATIVES_REG.is_legacy_cfg(cfg_name):
             continue
@@ -30,6 +32,8 @@ def update_default_config():  # FIXME: add carry over of previous version settin
         else:
             user_path = ConfigHandler.get_user_defaults_canonical_path(cfg_name)
         if not user_path.exists():  # missing -> copy
+            if ALTERNATIVES_REG.is_global_cfg(cfg_name) and carry_over_the_global_config_of_3_0(cfg_name, user_path):
+                continue
             print(f'Creating missing default config for {cfg_name}')
             ConfigHandler.copy_if_missing(package_default_path, user_path)  # this can convert formats too
         else:  # if config for **this** version is already present -> merge
@@ -38,6 +42,26 @@ def update_default_config():  # FIXME: add carry over of previous version settin
 
             print(f'Merging "{cfg_name}" config section')
             merge_config(package_default_cfg, user_default_cfg)
+
+
+def carry_over_the_global_config_of_3_0(cfg_name: str, user_path: Path) -> bool:
+    """
+    Write the missing global config of this version (e.g. the machine config: verbosity, start folder, elastix path)
+    from that of 3.0, converted, rather than from the package defaults: 3.0 kept them in other files
+    (~/.clearmap/<name>_params_v3_0.cfg). False, and nothing written, without a config of 3.0 or a converter for it.
+    """
+    config_of_3_0_path = ConfigHandler.get_global_path(cfg_name, must_exist=False, version='3.0')
+    if not config_of_3_0_path.exists():
+        return False
+    # Imported here: it imports Qt, and is needed at most once per user
+    from ClearMap.config.convert_config_versions import GLOBAL_FILE_CONVERTERS
+    converter = GLOBAL_FILE_CONVERTERS.get((as_version('3.0'), as_version(CURRENT_CONFIG_VERSION)), {}).get(cfg_name)
+    if converter is None:
+        return False
+    print(f'Carrying over the {cfg_name} config of 3.0 ({config_of_3_0_path})')
+    user_path.parent.mkdir(parents=True, exist_ok=True)
+    converter(config_of_3_0_path, v2_path=user_path)
+    return True
 
 
 def merge_config(source_cfg, dest_cfg):
