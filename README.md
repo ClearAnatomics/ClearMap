@@ -22,6 +22,15 @@ ClearMap 3.1
 *ClearMap* is a toolbox for the analysis and registration of volumetric
 data from cleared tissues.
 
+> [!WARNING]
+> **Please update to 3.1.6 if you stitched data with ClearMap 3.1.0 to 3.1.5.** In these versions, the wobbly
+> stitching (the default) was computed but not applied: only the rigid stitching placed the tiles, so neighbouring
+> tiles can be misplaced by several pixels at their seams. 3.1.6 applies the wobbly stitching again.
+> To update a clone, run `git pull`, then `./install_gui.sh`; Help > About shows the version which runs.
+> Then stitch these channels again, with the channels which use their layout (their rigid alignment is reused), and
+> compute again what was computed from them (registration, cell detection, vasculature, ...).
+> See [CHANGELOG.rst](CHANGELOG.rst). ClearMap 2.1 and 3.0 are not affected.
+
 > **New in 3.1**: Redesigned pipeline orchestrators, YAML-based configuration,
 > channel-centred workspace, colocalization analysis, and improved GUI.
 > Install by running `./install_gui.sh` and launch with `clearmap-ui`.
