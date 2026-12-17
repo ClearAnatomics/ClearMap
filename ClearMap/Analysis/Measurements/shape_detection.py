@@ -22,6 +22,7 @@ __copyright__ = 'Copyright © 2020 by Christoph Kirst'
 __webpage__ = 'https://idisco.info'
 __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
+import math
 import sys
 import warnings
 
@@ -40,6 +41,9 @@ from ClearMap.Utils.exceptions import ClearMapValueError
 # markers, and every array of the watershed which holds labels with them (the masked markers, the padded output, its
 # cropped copy): int64 markers made the cell detection peak about 1.45 times higher
 WATERSHED_LABEL_DTYPE = np.int32
+# Voxels counted by one np.bincount of count_voxels_by_label, which copies them as int64 (8 MiB). As fast as one plane
+# of a cell detection block at a time (130 k voxels) and much faster for small planes; larger chunks are slower
+LABEL_COUNTING_CHUNK_VOXELS = 2 ** 20
 
 ##############################################################################
 # Cell shape detection
@@ -213,6 +217,40 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
         else:
             return shapes
 
+def count_voxels_by_label(labels, *, max_label):
+    """
+    The number of voxels of each label of a labelled image
+
+    The labels are counted a chunk of planes at a time (along the first axis), about LABEL_COUNTING_CHUNK_VOXELS
+    voxels per chunk, or max_label + 1 when there are more labels: each np.bincount makes a result of max_label + 1
+    counts, which costs no more than its chunk then. One np.bincount of the whole image would copy it as int64 (twice
+    an int32 image), and summing an image of ones over the labels with scipy.ndimage.sum would copy the labels and the
+    ones (8.5 times a uint16 block of the cell detection).
+
+    Arguments
+    ---------
+    labels : array or Source
+        Non-negative integer labels, of any shape.
+    max_label : int
+        The highest label counted; higher labels are ignored.
+
+    Returns
+    -------
+    counts : array of int64
+        counts[i] is the number of voxels labelled i, for i from 0 to max_label.
+    """
+    labels = np.asarray(labels)
+    voxels_per_plane = int(np.prod(labels.shape[1:]))  # 1 for a 1D array: chunks of voxels
+    planes_within_the_budget = LABEL_COUNTING_CHUNK_VOXELS // voxels_per_plane
+    planes_for_the_labels = math.ceil((max_label + 1) / voxels_per_plane)
+    chunk_planes = max(1, planes_within_the_budget, planes_for_the_labels)
+    counts = np.zeros(max_label + 1, dtype=np.int64)
+    for start in range(0, labels.shape[0], chunk_planes):
+        chunk = labels[start:start + chunk_planes]  # A view; its ravel too when the labels are C-contiguous
+        counts += np.bincount(chunk.ravel(), minlength=max_label + 1)[:max_label + 1]
+    return counts
+
+
 def find_size(label, max_label=None, verbose=False):
     """
     Find size given object shapes as a labled image
@@ -241,8 +279,7 @@ def find_size(label, max_label=None, verbose=False):
     if max_label is None:
         max_label = int(label.max())
 
-    sizes = scipy.ndimage.measurements.sum(np.ones(label.shape, dtype=bool),
-                                           labels=label, index=np.arange(1, max_label + 1))
+    sizes = count_voxels_by_label(label, max_label=max_label)[1:].astype(float)  # The size column of the cells is float
 
     if verbose:
         timer.print_elapsed_time(head='Size detection')
