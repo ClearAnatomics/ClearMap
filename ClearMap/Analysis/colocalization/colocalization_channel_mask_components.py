@@ -56,6 +56,7 @@ from scipy.spatial.transform import Rotation
 from sklearn import neighbors
 import skimage.morphology
 
+from ClearMap.Analysis.Measurements.shape_detection import count_voxels_by_label
 from ClearMap.ParallelProcessing.DataProcessing.ArrayProcessing import initialize_sink
 from ClearMap.IO.source.backends.mmp_backend import MMPSource
 from ClearMap.Utils.exceptions import ClearMapValueError
@@ -130,7 +131,7 @@ def bilabel_bincount(labels_1: np.array, labels_2: np.array) -> np.array:
 
     joined_labels = factor * labels_1.astype(dtype) + labels_2.astype(dtype)
 
-    counts = np.bincount(joined_labels.flatten(), minlength=(max_1 + 1) * (max_2 + 1))
+    counts = count_voxels_by_label(joined_labels, max_label=(max_1 + 1) * (max_2 + 1) - 1)
 
     # We return the counts recast in 2d
     return counts.reshape((max_1 + 1, max_2 + 1))
@@ -545,7 +546,8 @@ class ColocalizationChannelMaskComponents:
         np.ndarray
             The 1D array of sizes of nuclei (ints) in the order of our dataframe.
         """
-        return np.bincount(self.labels().flatten())[self.index_label_correspondence]
+        labels = self.labels()
+        return count_voxels_by_label(labels, max_label=int(labels.max()))[self.index_label_correspondence]
 
     def masked_sizes(self, mask):
         """Return the list of the sizes of the non-masked part of each nucleus
@@ -556,9 +558,9 @@ class ColocalizationChannelMaskComponents:
             The list of counts of True pixels in mask for each nucleus, in the
             order of our dataframe.
         """
-        return np.bincount((mask * self.labels()).flatten(), minlength=self.sizes.size + 1)[
-            self.index_label_correspondence
-        ]
+        masked_labels = mask * self.labels()
+        max_label = max(int(masked_labels.max()), self.sizes.size)  # At least one count per row of the dataframe
+        return count_voxels_by_label(masked_labels, max_label=max_label)[self.index_label_correspondence]
 
     def overlap_rates(self, other_channel: ColocalizationChannelMaskComponents):
         """Return the rate of positive pixels for other_channel in each nucleus
