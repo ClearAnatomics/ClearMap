@@ -26,7 +26,7 @@ def test_the_size_of_a_shape_is_its_number_of_voxels():
 
     expected = scipy.ndimage.sum(np.ones(shapes.shape), labels=shapes, index=np.arange(1, N_SHAPES + 1))
     np.testing.assert_array_equal(sizes, expected)
-    assert sizes.dtype == expected.dtype  # The size column of the cells keeps its type
+    assert sizes.dtype == np.int64  # Counts, not measures: a physical volume is computed from them later
 
 
 def test_the_labels_of_a_1d_array_are_counted_too():

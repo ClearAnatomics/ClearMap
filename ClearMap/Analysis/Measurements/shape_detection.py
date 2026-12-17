@@ -266,8 +266,8 @@ def find_size(label, max_label=None, verbose=False):
 
     Returns
     -------
-    sizes : array
-        Measured intensities
+    sizes : array of int64
+        The number of voxels of each label, from 1 to max_label.
     """
 
     if verbose:
@@ -279,7 +279,7 @@ def find_size(label, max_label=None, verbose=False):
     if max_label is None:
         max_label = int(label.max())
 
-    sizes = count_voxels_by_label(label, max_label=max_label)[1:].astype(float)  # The size column of the cells is float
+    sizes = count_voxels_by_label(label, max_label=max_label)[1:]
 
     if verbose:
         timer.print_elapsed_time(head='Size detection')

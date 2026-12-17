@@ -16,7 +16,7 @@ CELL_LEVEL = 1000
 BACKGROUND_CORRECTION = dict(shape=(5, 5), form='Disk', save=False)
 
 
-def _detect_one_cell(background_correction, measure):
+def _detect_cells(background_correction, measure):
     image = np.full((21, 21, 9), BACKGROUND_LEVEL, dtype=np.uint16)
     image[8:11, 8:11, 3:6] = CELL_LEVEL
     parameter = dict(illumination_correction=None, background_correction=background_correction, equalization=None,
@@ -24,8 +24,12 @@ def _detect_one_cell(background_correction, measure):
                      maxima_detection=dict(h_max=None, shape=5, threshold=0, valid=True, save=False),
                      shape_detection=dict(threshold=0, save=False),
                      intensity_detection=dict(method='max', shape=3, measure=measure))
-    cells = Cells.detect_cells_block(block.Block(source=clearmap_io.as_source(image), slicing=ALL, valid_slicing=ALL),
-                                     parameter=parameter, n_threads=1)
+    return Cells.detect_cells_block(block.Block(source=clearmap_io.as_source(image), slicing=ALL, valid_slicing=ALL),
+                                    parameter=parameter, n_threads=1)
+
+
+def _detect_one_cell(background_correction, measure):
+    cells = _detect_cells(background_correction, measure)
     return cells.loc[cells['source'].idxmax()]  # The brightest: the cell
 
 
@@ -45,3 +49,12 @@ def test_the_source_can_be_measured_when_every_step_is_disabled():
     cell = _detect_one_cell(None, measure=['source'])
 
     assert cell['source'] == CELL_LEVEL
+
+
+def test_the_size_of_a_cell_is_an_integer_number_of_voxels():
+    """The sizes are counts: a volume in physical units is computed from them later. The blocks of a detection are
+    concatenated, and a block skipped as corrupted has an empty int column: float sizes would make the column float"""
+    cells = _detect_cells(BACKGROUND_CORRECTION, measure=['source'])
+
+    assert cells['size'].dtype == np.int64
+    assert cells.loc[cells['source'].idxmax(), 'size'] == 3 * 3 * 3
