@@ -5,8 +5,9 @@ Changelog
 3.1.6
 -----
 
-Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the channels stitched with 3.1.0 to 3.1.5
-(first item below).
+Bug fixes, and less memory for the cell detection. The configuration files of 3.1.5 stay valid: ``sample.yml`` gains
+an optional ``raw_data_folder`` (sample tab, below). Stitch again the channels stitched with 3.1.0 to 3.1.5 (first item
+below).
 
 - Stitching: the wobbly placement applies the offsets the wobbly alignment measured. Since 3.1.0 every slice of
   every tile kept its rigid position: the offsets along the tiling axis, which the rigid alignment cannot measure,
@@ -18,6 +19,8 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
   ``auto``, the defaults, the rigid alignment failed since 3.1.0 ("slice indices must be integers or None"): the
   metadata give the overlap in fractions of a pixel. The overlap is rounded to whole pixels again, as in 2.1 and 3.0;
   3.1.0 to 3.1.5 truncated it for the layout, so it may be one pixel larger than with these versions.
+- Stitching: a pre-stitched image in another format than the stitched image of its channel (a ``.tif`` kept as
+  ``.npy``) is converted. It was linked under the name of the ``.npy`` file, which could then not be read.
 - Registration: channels created together with their data types (``Auto detect raw file patterns`` in the sample tab)
   follow the reference channel. They kept an undecided partner and the parameter files of a channel aligned with
   another one, so the reference channel, once aligned with the atlas by hand, was aligned by an affine transform only,
@@ -25,6 +28,28 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
   files of the new partner, unless the files were set by hand.
 - Registration: before aligning a channel with the atlas without a B-spline step, ``Run registration`` asks: add the
   B-spline step to its parameter files, proceed anyway, or cancel. This also repairs the experiments set up before.
+- Sample tab: ``Auto detect raw file patterns`` finds the tiles in the folders below the sample folder, down to 3
+  levels (e.g. ``raw/<channel>/``): it looked in the direct sub-folders only, and found nothing there. It skips the
+  folders ClearMap writes and the hidden ones, and finds a folder with exactly the minimum number of tiles set in the
+  preferences (it needed more). The wizard shows the folder it scans and can scan another one, e.g. on another disk:
+  it is saved as ``raw_data_folder`` in ``sample.yml``, relative to the sample folder or absolute, and the paths of the
+  channels outside the sample folder are written absolute.
+- Cell detection: a worker needs about 40 % less memory (measured on a block of a synthetic sample), so larger blocks
+  or more processes fit in the same memory, and the detection runs about 3 times faster on that sample. With
+  scikit-image 0.21 or later, the seeds of the watershed of the shape detection were 64-bit integers, which doubled the
+  memory of that step: they are 32-bit again, as scikit-image made them before 0.21. The colocalization counts the
+  voxels of its labels the same way. The size of a cell is an integer number of voxels in the tables (the same number,
+  it was stored as a decimal).
+- Cell detection without the shape detection: the intensities are measured around the centers of the cells. The
+  detection stopped with an error.
+- Cell map and tract map: the debug subset selected in the viewer is saved in the config (``test_set_slicing``), and so
+  is the slicing of the graph selected in the vasculature tab. Only the values typed in their boxes were saved.
+- Group analysis: the comparisons checked are saved in ``group_analysis.yml`` (none was), and a change of the groups
+  keeps them checked (they were unchecked).
+- Group analysis: ``Run`` computes the p values of the channel picked in the tab only. It computed every channel with a
+  density map, and failed on a sample without the map of one of them. A sample without the density map of a
+  comparison, or whose map has another size, is named in the error with its own map (the map of the last sample was
+  named for every sample).
 - Upgrade of an experiment from 3.0:
 
   - a channel acquired with its partner (``intrinsically aligned`` in 3.0) no longer stops the experiment from
@@ -42,6 +67,11 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
   over to 3.1, instead of the defaults. A user who already launched 3.1 keeps the machine config 3.1 wrote: set it
   again in the preferences.
 - Preferences: the verbosity Warning and Fatal are accepted: a machine config with either could not be loaded.
+- macOS: a value typed in a box, not confirmed with Return or Tab, is used by the button clicked next, e.g. a run.
+  Buttons do not take the focus on macOS, so the box kept it and its value was ignored.
+- Start-up: the GUI starts from a clone whose compiled extensions were not built (``python setup.py build_ext
+  --inplace``): they are compiled at first use, which makes that start slower. It stopped on "No module named
+  ...ArrayProcessingCode".
 - Which ClearMap runs: Help > About, the console at start-up, the top of the logs of each experiment and the technical
   details of the error dialog give the version, commit and folder of the ClearMap which runs, and its Python; the error
   dialog asks before including them. The technical details write the home folder ``~``, in the error and its
@@ -51,6 +81,8 @@ Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the chan
 - Launcher: the menu entry starts ``clearmap-ui`` in the conda environment the installer created (it activated an
   environment named ``ClearMapUi`` and ran ``clear_map_ui``, so it could start another install of ClearMap, or
   nothing). Run ``install_gui.sh`` again to update the menu entry.
+- Scripts: ``detect_shape`` with ``seeds_as_labels=True`` gives the watershed its seeds as a NumPy array: seeds of
+  another type were taken for a number of seeds.
 
 3.1.5
 -----
