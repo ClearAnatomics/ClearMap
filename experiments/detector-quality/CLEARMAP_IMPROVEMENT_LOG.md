@@ -553,3 +553,23 @@ Review follow-up (KennyTruong0303/ClearMap#2), 2026-12-11:
 Tests: a load-save-reopen test from unequal axes with sigma 1.0, a round trip of
 0.125 / [0.125, 0.375, 50.0], the cut off saving None, and the greying out; the
 first three that check these fail without the changes. 9 tests pass.
+
+### Halo cells seed the shape detection, 2026-12-27
+
+Defect: detect_cells_block dropped the centers outside the block's valid region
+before the shape detection. A cell at the border of the valid region then had no
+competing seed for its neighbour in the overlap, and flooded its territory; a
+halo cell reaching into the valid region had no shape there at all. Fix: every
+center seeds the watershed, and the halo cells are dropped from the results.
+
+Unit test: two touching cells with the valid region ending between them. The cell
+kept has 613 voxels in one block; beside the halo it had 1226 before, 613 after.
+
+detect_cells on a synthetic volume (80x80x120, 689 cells, threshold 200, no
+filters), z blocks of at most 40 with overlap 24 against one block. Centers are
+the same 689 in all runs.
+- Before: 198 cells differ in size (0.97 to 34.27 times); 3696 voxels of the
+  saved binary shape mask differ, of 246581.
+- After: no size and no mask voxel differs.
+The synthetic cells are dense and the blocks thin, so the share of cells affected
+is not an estimate for real data. Overlaps shorter than a cell are not tested.
