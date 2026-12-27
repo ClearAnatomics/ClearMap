@@ -158,7 +158,9 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
         Gaussian sigma in pixels to smooth the image the reference value is
         read from. Use about half the point spread width.
     reference : array, str, Source or None
-        Image to cut, e.g. the background corrected image. If None, use source.
+        Image to cut, e.g. the image before the DoG filter (in the cell detection, the
+        equalized image, or the background corrected one without equalization).
+        If None, use source.
 
     Returns
     -------
@@ -266,7 +268,7 @@ def cut_relative(label, seeds, image, fraction, sigma=None):
     seeds : array
         Seed coordinates, one row per object, in label order.
     image : array
-        Image to cut, e.g. the background corrected image.
+        Image to cut, e.g. the image before the DoG filter.
     fraction : float
         Fraction of each object's reference value at which to cut.
     sigma : float, tuple or None
@@ -291,8 +293,9 @@ def cut_relative(label, seeds, image, fraction, sigma=None):
     level[1:n_seeds + 1] = fraction * smoothed[tuple(points.T)]
     keep = (label > 0) & (image >= level[label])
 
-    # Keep only the part of each object connected to its own seed.
-    components, _ = scipy.ndimage.label(keep)
+    # Keep only the part of each object connected to its own seed, joining pixels that touch at faces,
+    # edges or corners as everywhere else in the cell detection
+    components, _ = scipy.ndimage.label(keep, structure=np.ones((3,) * keep.ndim, dtype=bool))
     at_seed = np.zeros(len(level), dtype=components.dtype)
     at_seed[1:n_seeds + 1] = components[tuple(points.T)]
     keep &= components == at_seed[label]
