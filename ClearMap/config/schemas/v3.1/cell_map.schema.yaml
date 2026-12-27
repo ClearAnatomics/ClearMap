@@ -44,12 +44,12 @@ properties:
               properties:
                 threshold:  { type: "number" }
                 shape_type: { type: "string" }
-                relative_cut: { type: ["number", "null"] }
+                relative_cut: { type: ["number", "null"], exclusiveMinimum: 0, maximum: 1 }
                 relative_cut_sigma:
                   anyOf:
                     - { type: "null" }
-                    - { type: "number" }
-                    - { type: "array", items: { type: "number" }, minItems: 3, maxItems: 3 }
+                    - { type: "number", minimum: 0 }
+                    - { type: "array", items: { type: "number", minimum: 0 }, minItems: 3, maxItems: 3 }
 
             test_set_slicing:
               type: object

@@ -56,6 +56,11 @@ def test_the_relative_cut_is_off_by_default():
     ({'threshold': 500, 'relative_cut': 0.5, 'relative_cut_sigma': [0.5, 0.5, 0.2]}, True),
     ({'threshold': 500, 'relative_cut': 'half'}, False),
     ({'threshold': 500, 'relative_cut_sigma': [0.5, 0.5]}, False),
+    ({'threshold': 500, 'relative_cut': 1}, True),
+    ({'threshold': 500, 'relative_cut': 0}, False),
+    ({'threshold': 500, 'relative_cut': 1.5}, False),
+    ({'threshold': 500, 'relative_cut_sigma': -1}, False),
+    ({'threshold': 500, 'relative_cut_sigma': [0.5, 0.5, -0.2]}, False),
 ])
 def test_the_schema_takes_a_fraction_and_a_scalar_or_per_axis_sigma(settings, valid):
     jsonschema = pytest.importorskip('jsonschema')
