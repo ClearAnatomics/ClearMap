@@ -4,6 +4,7 @@ brightness, read at its seed (smoothed if asked), so its size no longer grows wi
 joined to the seed are dropped. Without the cut, the shape detection is unchanged.
 """
 import numpy as np
+import pytest
 from scipy import ndimage
 
 import ClearMap.IO.IO as clearmap_io
@@ -174,3 +175,23 @@ def test_the_cells_of_a_block_have_the_same_size_at_any_brightness_with_the_rela
 
     assert sizes[None][1] > 1.3 * sizes[None][0]
     assert sizes[.5][0] == sizes[.5][1] == (dim >= .5 * dim.max()).sum()
+
+
+def test_cut_relative_drops_a_part_joined_to_the_seed_only_through_a_neighbour():
+    label = np.array([[1, 1, 1, 1, 1], [2, 2, 2, 2, 2]])[:, :, None]
+    image = np.array([[10, 1, 1, 1, 10], [10, 10, 10, 10, 10]])[:, :, None]
+    seeds = np.array([[0, 0, 0], [1, 2, 0]])
+
+    cut = shape_detection.cut_relative(label, seeds, image, .5)
+
+    assert cut[:, :, 0].tolist() == [[1, 0, 0, 0, 0], [2, 2, 2, 2, 2]]
+
+
+@pytest.mark.parametrize('settings', [dict(relative_cut=0), dict(relative_cut=-.5), dict(relative_cut=1.5),
+                                      dict(relative_cut=.5, relative_cut_sigma=-1),
+                                      dict(relative_cut=.5, relative_cut_sigma=(.5, .5, -.2))])
+def test_a_relative_cut_out_of_range_or_a_negative_smoothing_is_refused(settings):
+    image, _ = blurred_ball((24, 24, 24), (12, 12, 12), 5, 500)
+
+    with pytest.raises(ValueError, match='relative cut'):
+        shape_detection.detect_shape(image, np.array([[12, 12, 12]]), threshold=50, **settings)

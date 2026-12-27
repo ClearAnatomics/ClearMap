@@ -27,6 +27,7 @@ import warnings
 
 import numpy as np
 
+import skimage.measure
 import skimage.morphology
 import scipy.ndimage
 import scipy.ndimage.measurements
@@ -183,6 +184,7 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
     if relative_cut is not None:
         if seeds_as_labels:
             raise ValueError('The relative cut needs the seeds as points, not as labels.')
+        _check_relative_cut(relative_cut, relative_cut_sigma)
         # Read before the shift of an unsigned source below, which changes source in place
         cut_image = source.copy() if reference is None else io_ops.read(reference)
     if seeds_as_labels:
@@ -250,6 +252,13 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
         else:
             return shapes
 
+def _check_relative_cut(fraction, sigma):
+    if not 0 < fraction <= 1:
+        raise ValueError(f'The relative cut must be a fraction above 0 and up to 1, got {fraction}.')
+    if sigma is not None and np.any(np.asarray(sigma) < 0):
+        raise ValueError(f'The smoothing of the relative cut cannot be negative, got {sigma}.')
+
+
 def cut_relative(label, seeds, image, fraction, sigma=None):
     """
     Trim each labeled object to the pixels at or above a fraction of its own value.
@@ -270,7 +279,7 @@ def cut_relative(label, seeds, image, fraction, sigma=None):
     image : array
         Image to cut, e.g. the image before the DoG filter.
     fraction : float
-        Fraction of each object's reference value at which to cut.
+        Fraction of each object's reference value at which to cut, above 0 and up to 1.
     sigma : float, tuple or None
         Gaussian sigma in pixels for smoothing the image the reference value is
         read from. If None, the value at the seed pixel is used.
@@ -280,6 +289,7 @@ def cut_relative(label, seeds, image, fraction, sigma=None):
     label : array
         The labeled image with each object trimmed.
     """
+    _check_relative_cut(fraction, sigma)
     label = np.asarray(label)
     image = np.asarray(image)
     points = np.asarray(seeds).reshape(-1, image.ndim)
@@ -294,8 +304,9 @@ def cut_relative(label, seeds, image, fraction, sigma=None):
     keep = (label > 0) & (image >= level[label])
 
     # Keep only the part of each object connected to its own seed, joining pixels that touch at faces,
-    # edges or corners as everywhere else in the cell detection
-    components, _ = scipy.ndimage.label(keep, structure=np.ones((3,) * keep.ndim, dtype=bool))
+    # edges or corners as everywhere else in the cell detection. The components are those of equal labels:
+    # a neighbour does not join two parts of an object
+    components = skimage.measure.label(np.where(keep, label, 0), background=0, connectivity=keep.ndim)
     at_seed = np.zeros(len(level), dtype=components.dtype)
     at_seed[1:n_seeds + 1] = components[tuple(points.T)]
     keep &= components == at_seed[label]
