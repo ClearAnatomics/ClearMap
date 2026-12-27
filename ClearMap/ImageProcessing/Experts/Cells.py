@@ -489,10 +489,10 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
         parameter_intensity, timer = print_params(parameter_intensity, 'intensity_detection', prefix,
                                                   parameter.get('verbose'))
 
-        if shape is not None:
-            r = parameter_intensity.pop('shape', 3)
-            if isinstance(r, tuple):
-                r = r[0]
+        # The radius of the ball to measure in when there are no cell shapes. Not a parameter of sd.find_intensity
+        r = parameter_intensity.pop('shape', 3)
+        if isinstance(r, (tuple, list)):
+            r = r[0]
 
         for m in measure:
             if shape is not None:
@@ -500,9 +500,9 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
                 intensity = sd.find_intensity(steps_to_measure[m], label=shape,
                                               max_label=max_label, **parameter_intensity)
             else:  # WARNING: prange but me.measure_expression not parallel since processes=1
-                # FIXME : How can r be defined in this branch ???
-                intensity = me.measure_expression(steps_to_measure[m], centers, search_radius=r,
-                                                  **parameter_intensity, n_processes=1, verbose=False)
+                image = np.asarray(io_ops.read(steps_to_measure[m]))  # measure_expression refuses a Block
+                intensity = me.measure_expression(image, centers, search_radius=r,
+                                                  **parameter_intensity, n_processes=1, verbose=False).array
 
             results[m] = intensity
 
