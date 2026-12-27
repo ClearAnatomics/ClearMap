@@ -46,3 +46,15 @@ def test_the_halo_cells_are_dropped_without_shape_detection():
     border = _detect(VALID_A_ONLY, shape_detection=False)
 
     assert border[['x', 'y', 'z']].to_numpy().tolist() == [list(A)]
+
+
+def test_the_blocks_can_share_their_parameter():
+    parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
+                     maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
+                     shape_detection=dict(threshold=200, save=False), intensity_detection=None)
+    source = block.Block(source=clearmap_io.as_source(_image()), slicing=ALL, valid_slicing=VALID_A_ONLY)
+
+    # As without subprocess (processes=0): the second block used to keep its halo cells
+    for _ in range(2):
+        cells = Cells.detect_cells_block(source, parameter=parameter, n_threads=1)
+        assert cells[['x', 'y', 'z']].to_numpy().tolist() == [list(A)]
