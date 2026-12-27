@@ -236,7 +236,7 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
 
     if return_sizes:
         # With the relative cut, a seed may lose its whole shape: its size is then 0, not missing
-        max_label = shapes.max() if relative_cut is None else max(int(shapes.max()), len(seeds))
+        max_label = shapes.max() if relative_cut is None else max(int(shapes.max()), seeds.shape[0])
         sizes = find_size(shapes, max_label=max_label)
     
         if as_binary_mask:
