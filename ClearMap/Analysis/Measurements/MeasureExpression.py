@@ -99,7 +99,7 @@ def search_indices(radii, ndim):
   indices : array
      Array of ints of relative indices for the search area voxels.
   """
-  radius = int(np.ceil(np.max(radii)));
+  radius = int(np.ceil(np.max(radii, initial=0)));  # initial: there may be no points
   
   #create coordiante grid          
   grid = [np.arange(-radius,radius+1)] * ndim;                    
