@@ -27,8 +27,6 @@ import pyximport
 
 from ClearMap.IO import dispatch, source_initialization, io_ops, source_geometry
 import ClearMap.IO.source.Slice as slc
-from ClearMap.IO.source import geometry_utils
-from ClearMap.IO.source.Source import element_strides
 from ClearMap.IO import FileUtils as file_utils
 
 import ClearMap.Utils.Timer as tmr
@@ -99,12 +97,13 @@ def apply_lut(source, lut, sink=None, blocks=None, processes=None, verbose=False
     """
     processes, timer, blocks = initialize_processing(processes=processes, function='apply_lut', verbose=verbose, blocks=blocks, return_blocks=True)
 
-    source, source_buffer = initialize_source(source, as_1d=True)
+    source, source_buffer, source_order = initialize_source(source, as_1d=True, return_order=True)
     lut, lut_buffer = initialize_source(lut)
     ac.check_dtype(source_buffer, SOURCE_INT_DTYPES, name='source')
     ac.check_dtype(lut_buffer, SINK_DTYPES, name='lut')
 
-    sink, sink_buffer = initialize_sink(sink=sink, source=source, as_1d=True, dtype=lut.dtype)
+    # The order of the flat source: that of the source is None if it is not contiguous
+    sink, sink_buffer = initialize_sink(sink=sink, source=source, order=source_order, as_1d=True, dtype=lut.dtype)
     _check_lut_sink(sink_buffer, lut_buffer, source_buffer.shape)
 
     code.apply_lut(source_buffer, sink_buffer, lut_buffer, blocks=blocks, processes=processes)
@@ -453,13 +452,15 @@ def write(sink, source, slicing=None, overwrite=True, blocks=None, processes=Non
           raise ValueError('Sink file %s exists but does not match source!')
       sink_shape = source.shape
       sink_dtype = source.dtype
+      sink_order = source_order
       sink = None
     else:
       sink_shape = None
       sink_dtype = None
+      sink_order = source_order
       mode = None
 
-    sink = initialize_sink(sink=sink, location=location, shape=sink_shape, dtype=sink_dtype, order=source_order,
+    sink = initialize_sink(sink=sink, location=location, shape=sink_shape, dtype=sink_dtype, order=sink_order, 
                            mode=mode, source=source, return_buffer=False)
   sink_order, sink_offset = sink.order, sink.offset
 
@@ -629,8 +630,8 @@ def initialize_source(source, return_buffer=True, as_1d=False,
   return_buffer : bool
     If True, return a buffer compatible with cython memory views.
   as_1d : bool
-    If True, return the buffer as a contiguous 1d array. The buffer of a contiguous source (e.g. a whole
-    memory map) is not copied, that of a non-contiguous source (e.g. most slices) is copied in C order.
+    If True, return a flat buffer. The strides and the order are then those of this buffer: a source which is not
+    contiguous (a slice of a larger array) is copied to a contiguous one. Contiguous sources are not copied.
   return_shape : bool
     If True, also return shape of the source.
   return_strides : bool
@@ -646,35 +647,34 @@ def initialize_source(source, return_buffer=True, as_1d=False,
     The initialized source as buffer.
   shape : tuple of int
     Shape of the source.
-  strides : tuple of int
-    Element strides of the source.
-  order : 'C', 'F' or None
-    Contiguous order of the source.
-
-  Note
-  ----
-  With a buffer, the shape, strides and order are those of the buffer (before it is flattened if as_1d). They differ
-  from those of the source if it had to be copied: the strides of a slice are those of the array it is taken from.
+  return_Strides : tuple of int
+    Element strides of the source. 
   """
   source = dispatch.as_source(source)  # FIXME: check if we need the output editable
 
-  if return_buffer:
-    source_buffer = ac.bool_as_uint8(source.as_buffer())
-    if as_1d and geometry_utils.order(source_buffer) is None:
-      source_buffer = np.ascontiguousarray(source_buffer)
-
   if return_shape:
-    # intp: index_t (Py_ssize_t) in the Cython code
-    shape = np.array(source_buffer.shape if return_buffer else source.shape, dtype=np.intp)
+    shape = np.array(source.shape, dtype=np.intp)  # index_t (Py_ssize_t) in the Cython code
 
   if return_strides:
-    strides = np.array(element_strides(source_buffer) if return_buffer else source.element_strides, dtype=np.intp)
+    strides = np.array(source.element_strides, dtype=np.intp)
 
   if return_order:
-    order = geometry_utils.order(source_buffer) if return_buffer else source.order
+    order = source.order
 
-  if return_buffer and as_1d:
-    source_buffer = source_buffer.reshape(-1, order='A')  # contiguous: a view
+  if return_buffer:
+    source_buffer = source.as_buffer()
+
+    if source_buffer.dtype == bool:
+      source_buffer = source_buffer.view('uint8')
+
+    if as_1d:
+      if not source_buffer.flags.forc:  # reshape would copy too, but the strides would remain those of the larger array
+        source_buffer = np.ascontiguousarray(source_buffer)
+        if return_strides:
+          strides = np.array(source_buffer.strides, dtype=np.intp) // source_buffer.itemsize
+      if return_order:
+        order = 'F' if source_buffer.flags.fnc else 'C'
+      source_buffer = source_buffer.reshape(-1, order='A')
 
   result = (source,)
   if return_buffer:
@@ -744,9 +744,8 @@ def initialize_sink(sink=None, shape=None, dtype=None, order=None, memory=None, 
 
     if as_1d:
         flat = buffer.reshape(-1, order = 'A')
-        is_contiguous = buffer.size == 0 or geometry_utils.order(buffer) is not None
         # Every other element (sink[::2]) is flattened without a copy, but the strides are not those of the flat buffer
-        if not is_contiguous and (return_strides or not np.shares_memory(flat, buffer)):
+        if not buffer.flags.forc and (return_strides or not np.shares_memory(flat, buffer)):
             raise ValueError(f'The sink of shape {buffer.shape!r} is not contiguous and cannot be processed as a 1d array!')
         buffer = flat
 

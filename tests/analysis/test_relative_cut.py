@@ -6,7 +6,10 @@ joined to the seed are dropped. Without the cut, the shape detection is unchange
 import numpy as np
 from scipy import ndimage
 
+import ClearMap.IO.IO as clearmap_io
 import ClearMap.Analysis.Measurements.shape_detection as shape_detection
+import ClearMap.ParallelProcessing.Block as block
+from ClearMap.ImageProcessing.Experts import Cells
 
 
 def blurred_ball(shape, center, radius, amplitude, sigma=1.):
@@ -138,3 +141,36 @@ def test_cut_relative_keeps_a_part_joined_to_the_seed_only_at_a_corner():
     cut = shape_detection.cut_relative(label, np.array([[2, 2, 2]]), image, .5)
 
     assert cut[2, 2, 2] == 1 and cut[3, 3, 3] == 1 and cut.sum() == 2
+
+
+def test_a_seed_whose_shape_is_cut_away_has_size_zero():
+    image = np.full((15, 15, 15), 10.)
+    image[2:5, 2:5, 2:5] = 1000
+    image[9:14, 9:14, 9:14] = 800
+    image[11, 11, 11] = 300  # A dark seed in a bright object: below half its smoothed brightness
+    seeds = np.array([[3, 3, 3], [11, 11, 11]])
+
+    shapes, sizes = shape_detection.detect_shape(image, seeds, threshold=100, return_sizes=True,
+                                                 relative_cut=.5, relative_cut_sigma=1)
+
+    assert set(np.unique(shapes)) == {0, 1}
+    np.testing.assert_array_equal(sizes, [27, 0])
+
+
+def test_the_cells_of_a_block_have_the_same_size_at_any_brightness_with_the_relative_cut():
+    dim, _ = blurred_ball((40, 20, 20), (10, 10, 10), 5, 1000)
+    bright, _ = blurred_ball((40, 20, 20), (30, 10, 10), 5, 10000)
+    image = np.round(dim + bright).astype(np.uint16)
+    everything = (slice(None),) * 3
+    sizes = {}
+    for cut in (None, .5):
+        parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
+                         maxima_detection=dict(h_max=None, shape=5, threshold=500, valid=True, save=False),
+                         shape_detection=dict(threshold=200, relative_cut=cut, relative_cut_sigma=None, save=False),
+                         intensity_detection=dict(method='max', shape=3, measure=['source']))
+        cells = Cells.detect_cells_block(block.Block(source=clearmap_io.as_source(image), slicing=everything,
+                                                     valid_slicing=everything), parameter=parameter, n_threads=1)
+        sizes[cut] = cells.sort_values('x')['size'].tolist()
+
+    assert sizes[None][1] > 1.3 * sizes[None][0]
+    assert sizes[.5][0] == sizes[.5][1] == (dim >= .5 * dim.max()).sum()

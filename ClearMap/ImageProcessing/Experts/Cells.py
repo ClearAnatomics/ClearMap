@@ -446,14 +446,15 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
             # centers = ap.where(maxima, processes=n_threads).array 
         del maxima
 
-        # correct for valid region
+        # The cells of this block are those centered in its valid region. The centers in the overlap with the
+        # neighbouring blocks still seed the shape detection, so that a cell at the border of the valid region
+        # does not flood its neighbour's territory; they are dropped from the results at the end.
         if valid:
-            print('Filtering centers for correct block processing.')
-            ids = np.ones(len(centers), dtype=bool)
+            valid = np.ones(len(centers), dtype=bool)
             for c, l, u in zip(centers.T, valid_lower, valid_upper):
-                ids = np.logical_and(ids, np.logical_and(l <= c, c < u))
-            centers = centers[ids]
-            del ids
+                valid = np.logical_and(valid, np.logical_and(l <= c, c < u))
+        else:
+            valid = None
     else:
         valid = None
 
@@ -472,16 +473,16 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
                 centers = centers[:0]
                 sizes = np.array([], dtype=int)
                 shape = None
+                valid = None
             else:
                 raise
 
         if parameter.get('verbose'):
             timer.print_elapsed_time('Shape detection')
 
-        valid = sizes > 0
+        valid = sizes > 0 if valid is None else valid & (sizes > 0)
         results['size'] = sizes
     else:
-        valid = None
         shape = None
 
     # cell intensity detection
@@ -489,10 +490,10 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
         parameter_intensity, timer = print_params(parameter_intensity, 'intensity_detection', prefix,
                                                   parameter.get('verbose'))
 
-        if shape is not None:
-            r = parameter_intensity.pop('shape', 3)
-            if isinstance(r, tuple):
-                r = r[0]
+        # The radius of the ball to measure in when there are no cell shapes. Not a parameter of sd.find_intensity
+        r = parameter_intensity.pop('shape', 3)
+        if isinstance(r, (tuple, list)):
+            r = r[0]
 
         for m in measure:
             if shape is not None:
@@ -500,9 +501,9 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
                 intensity = sd.find_intensity(steps_to_measure[m], label=shape,
                                               max_label=max_label, **parameter_intensity)
             else:  # WARNING: prange but me.measure_expression not parallel since processes=1
-                # FIXME : How can r be defined in this branch ???
-                intensity = me.measure_expression(steps_to_measure[m], centers, search_radius=r,
-                                                  **parameter_intensity, n_processes=1, verbose=False)
+                image = np.asarray(io_ops.read(steps_to_measure[m]))  # measure_expression refuses a Block
+                intensity = me.measure_expression(image, centers, search_radius=r,
+                                                  **parameter_intensity, n_processes=1, verbose=False).array
 
             results[m] = intensity
 
