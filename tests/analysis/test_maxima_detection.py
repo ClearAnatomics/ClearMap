@@ -151,3 +151,42 @@ def test_label_representatives_keeps_background_on_request():
 def test_label_representatives_without_labels_is_empty():
     points = np.vstack(maxima_detection.label_representatives(np.zeros((3, 3, 3), dtype=int))).T
     assert points.shape == (0, 3)
+
+
+def _ball(center, radius, shape):
+    return sum((g - c) ** 2 for g, c in zip(np.indices(shape), center)) <= radius ** 2
+
+
+def test_label_representatives_gives_the_center_of_each_region():
+    labels = np.zeros((25, 12, 12), dtype=int)
+    labels[_ball((5, 6, 5), 3, labels.shape)] = 2
+    labels[_ball((16, 5, 6), 4, labels.shape)] = 1
+
+    points = np.vstack(maxima_detection.label_representatives(labels)).T
+
+    np.testing.assert_array_equal(points, [[16, 5, 6], [5, 6, 5]])  # By increasing label
+
+
+def test_label_representatives_lies_in_a_region_that_does_not_hold_its_center_of_mass():
+    ring = np.zeros((11, 11, 3), dtype=int)
+    ring[1:10, 1:10, 1] = 1
+    ring[2:9, 2:9, 1] = 0
+
+    point = maxima_detection.label_representatives(ring)
+
+    assert len(point[0]) == 1 and ring[point][0] == 1
+
+
+def test_label_representatives_picks_the_same_element_wherever_the_region_lies():
+    # Random flat regions, with many elements as close to the center of mass: a cell at the border of two blocks is
+    # kept once only if both pick the same one
+    rng = np.random.default_rng(0)
+    for _ in range(100):
+        region = rng.random((3, 4, 3)) < 0.6
+        picked = set()
+        for offset in [(0, 0, 0), (1, 2, 3), (17, 5, 11)]:
+            labels = np.zeros((25, 15, 20), dtype=int)
+            labels[tuple(slice(o, o + n) for o, n in zip(offset, region.shape))] = region
+            point = np.ravel(maxima_detection.label_representatives(labels))
+            picked.add(tuple((point - offset).tolist()))
+        assert len(picked) == 1

@@ -48,6 +48,24 @@ def test_the_halo_cells_are_dropped_without_shape_detection():
     assert border[['x', 'y', 'z']].to_numpy().tolist() == [list(A)]
 
 
+def test_a_flat_topped_cell_is_found_at_its_center_and_by_one_block_only():
+    center = (10, 7, 7)
+    image = np.full((30, 15, 15), 100, dtype=np.uint16)
+    image[sum((g - c) ** 2 for g, c in zip(np.indices(image.shape), center)) <= 4 ** 2] = 1000  # e.g. saturated
+    parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
+                     maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
+                     shape_detection=dict(threshold=200, save=False), intensity_detection=None)
+
+    def detect(valid_x):
+        source = block.Block(source=clearmap_io.as_source(image), slicing=ALL,
+                             valid_slicing=(valid_x, slice(None), slice(None)))
+        return Cells.detect_cells_block(source, parameter=parameter, n_threads=1)[['x', 'y', 'z']].to_numpy().tolist()
+
+    assert detect(slice(None)) == [list(center)]
+    for border in range(6, 15):  # Two blocks whose valid regions meet anywhere in the cell
+        assert detect(slice(0, border)) + detect(slice(border, None)) == [list(center)]
+
+
 def test_the_blocks_can_share_their_parameter():
     parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
                      maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),

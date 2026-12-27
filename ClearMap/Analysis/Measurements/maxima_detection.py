@@ -248,7 +248,10 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
     return centers
 
 def label_representatives(A:np.ndarray,eliminate_zero_label=True)->tuple[np.ndarray,...]:
-    """Return the multi-index of one element per non empty labeled region.
+    """Return the multi-index of the central element of each non empty labeled region.
+        This is the element of the region closest to its center of mass, which may itself
+        lie outside of the region (e.g. for a ring). If several are as close, one of them 
+        is picked, the same wherever the region lies in the array.
         The 0 labeled region is ignored by default and can be included optionally.
 
     Parameters
@@ -262,12 +265,25 @@ def label_representatives(A:np.ndarray,eliminate_zero_label=True)->tuple[np.ndar
     Returns
     -------
     tuple[np.ndarray,...]
-        The multi indices of one representative point per region, the ith 
-        coordinate of the kth point is the kth entry of the ith array in 
-        the tuple.
+        The multi indices of one representative point per region, by increasing 
+        label. The ith coordinate of the kth point is the kth entry of the ith 
+        array in the tuple.
     """
-    labels,indices = np.unique(A,return_index=True)
-    if eliminate_zero_label:
-        indices = indices[np.where(labels)]
-    multi_indices = np.unravel_index(indices,A.shape)
-    return multi_indices
+    flat = np.ravel(A)
+    elements = np.flatnonzero(flat) if eliminate_zero_label else np.arange(flat.size)
+    labels, regions = np.unique(flat[elements], return_inverse=True)
+    sizes = np.bincount(regions, minlength=len(labels))
+
+    distances = np.zeros(len(elements))  # Squared, to the center of mass of the region
+    for x in np.unravel_index(elements, A.shape):
+        # Relative to the region, so that rounding does not pick another element in a block with another offset:
+        # a cell at the border of two blocks would be found in both or in none
+        lower = np.full(len(labels), np.iinfo(x.dtype).max, dtype=x.dtype)
+        np.minimum.at(lower, regions, x)
+        x = x - lower[regions]
+        center = np.bincount(regions, weights=x, minlength=len(labels)) / sizes
+        distances += (x - center[regions]) ** 2
+
+    by_region = np.lexsort((distances, regions))  # Closest first in each region
+    closest = by_region[np.cumsum(sizes) - sizes]
+    return np.unravel_index(elements[closest], A.shape)
