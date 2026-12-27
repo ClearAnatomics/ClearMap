@@ -26,7 +26,7 @@ def _detect(valid_slicing, shape_detection=True):
     parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
                      maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
                      shape_detection=dict(threshold=200, save=False) if shape_detection else None,
-                     intensity_detection=dict(method='sum', shape=3, measure=['source']))
+                     intensity_detection=dict(method='sum', shape=3, measure=['source']) if shape_detection else None)
     source = block.Block(source=clearmap_io.as_source(_image()), slicing=ALL, valid_slicing=valid_slicing)
     return Cells.detect_cells_block(source, parameter=parameter, n_threads=1).sort_values('x')
 
