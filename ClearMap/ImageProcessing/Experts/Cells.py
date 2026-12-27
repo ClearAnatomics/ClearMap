@@ -446,14 +446,15 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
             # centers = ap.where(maxima, processes=n_threads).array 
         del maxima
 
-        # correct for valid region
+        # The cells of this block are those centered in its valid region. The centers in the overlap with the
+        # neighbouring blocks still seed the shape detection, so that a cell at the border of the valid region
+        # does not flood its neighbour's territory; they are dropped from the results at the end.
         if valid:
-            print('Filtering centers for correct block processing.')
-            ids = np.ones(len(centers), dtype=bool)
+            valid = np.ones(len(centers), dtype=bool)
             for c, l, u in zip(centers.T, valid_lower, valid_upper):
-                ids = np.logical_and(ids, np.logical_and(l <= c, c < u))
-            centers = centers[ids]
-            del ids
+                valid = np.logical_and(valid, np.logical_and(l <= c, c < u))
+        else:
+            valid = None
     else:
         valid = None
 
@@ -472,16 +473,16 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
                 centers = centers[:0]
                 sizes = np.array([], dtype=int)
                 shape = None
+                valid = None
             else:
                 raise
 
         if parameter.get('verbose'):
             timer.print_elapsed_time('Shape detection')
 
-        valid = sizes > 0
+        valid = sizes > 0 if valid is None else valid & (sizes > 0)
         results['size'] = sizes
     else:
-        valid = None
         shape = None
 
     # cell intensity detection
