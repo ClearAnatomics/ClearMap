@@ -500,9 +500,7 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
                 intensity = sd.find_intensity(steps_to_measure[m], label=shape,
                                               max_label=max_label, **parameter_intensity)
             else:  # WARNING: prange but me.measure_expression not parallel since processes=1
-                # A contiguous copy: measure_expression refuses a Block, and reads a non-contiguous view (a block of a
-                # larger image) at the wrong positions
-                image = np.array(io_ops.read(steps_to_measure[m]), order='A')
+                image = np.asarray(io_ops.read(steps_to_measure[m]))  # measure_expression refuses a Block
                 intensity = me.measure_expression(image, centers, search_radius=r,
                                                   **parameter_intensity, n_processes=1, verbose=False).array
 
