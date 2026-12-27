@@ -30,3 +30,14 @@ def test_shapes_grow_from_fractional_seeds():
 
     assert shapes[4, 4, 4] == 1 and shapes[11, 11, 11] == 2
     np.testing.assert_array_equal(sizes, [64, 27])
+
+
+def test_a_seed_below_the_threshold_has_size_zero():
+    image = np.full((15, 15, 15), 100, dtype=np.uint16)
+    image[3:6, 3:6, 3:6] = 1000
+    seeds = np.array([[4, 4, 4], [11, 11, 11]])  # The last one in the background
+
+    shapes, sizes = shape_detection.detect_shape(image, seeds, threshold=200, return_sizes=True)
+
+    np.testing.assert_array_equal(sizes, [27, 0])
+    assert shapes.max() == 1
