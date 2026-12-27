@@ -25,7 +25,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 thread_mode = parser.add_mutually_exclusive_group()
 thread_mode.add_argument('--single-native-thread', action='store_true', help='Use the default controlled single-thread mode')
 thread_mode.add_argument('--native-thread-diagnostic', action='store_true', help='Explicitly opt into original native-thread allocation for diagnosis')
-args = parser.parse_args()
+args = parser.parse_args(None if __name__ == '__main__' else [])
 SINGLE_NATIVE_THREAD = not args.native_thread_diagnostic
 run_stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
 OUT = ROOT / 'test-data' / f'peak-plateau-{run_stamp}'

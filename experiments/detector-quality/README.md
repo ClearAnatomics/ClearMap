@@ -7,10 +7,16 @@ Start with CLEARMAP_IMPROVEMENT_LOG.md for decisions, findings and outstanding
 validation. The current priority is investigating unexpected watershed size
 changes after seed removal before adopting the experimental 6% merge rule.
 
-Scripts resolve paths relative to this directory. Run them with the existing
+Run the scripts with the existing
 ClearMap Python environment in local WSL, for example:
 
-    /home/kenny/miniconda3/envs/clearmap/bin/python /mnt/c/dev/ClearMap-work/experiments/detector-quality/test_shallow_dip.py
+    cd /mnt/c/dev/ClearMap-work/experiments/detector-quality
+    PYTHON=/home/kenny/miniconda3/envs/clearmap/bin/python
+    "$PYTHON" test_direct_markers.py
+    "$PYTHON" test_shallow_dip.py test-data/direct-markers-TIMESTAMP
+
+Replace `TIMESTAMP` with the timestamp from the direct-markers run you want
+to analyze. The directory must contain both `center.npy` and `right.npy`.
 
 test-data/ contains the migrated evidence and verified copies of the two demo
 input TIFFs. Large inputs and generated outputs are ignored by Git; scripts and

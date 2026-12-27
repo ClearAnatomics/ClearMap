@@ -1,8 +1,10 @@
 """Experimental seed suppression by relative saddle depth; no production edits."""
+import argparse
+from pathlib import Path
 import test_direct_markers as e
 from skimage.segmentation import watershed
 b=e.base; np=b.np
-ROOT=b.ROOT/'test-data/direct-markers-20261026T030829096851Z'
+
 OUT=b.ROOT/'test-data'/('shallow-dip-'+b.run_stamp)
 
 def merge(image,seeds,fraction,threshold=168):
@@ -38,13 +40,13 @@ def synthetic():
     assert empty.shape==(0,2)
     return results
 
-def run():
+def run(input_dir):
     OUT.mkdir()
     report={'rule':'Keep strongest seeds; suppress a weaker/equal seed only if a face-connected path above both 168 and (1-fraction)*its peak reaches an already retained seed. Equal ties use lexicographic order.',
             'synthetic':synthetic(),'runs':[],'merges':{},'scope':'2D stage-level experiment, not validated cell counts; A/B excluded from tuning'}
     results={}
     for region in ['center','right']:
-        raw=np.load(ROOT/(region+'.npy')); corr=b.Cells.remove_background(raw,shape=(21,21),form='Disk')
+        raw=np.load(input_dir/(region+'.npy')); corr=b.Cells.remove_background(raw,shape=(21,21),form='Disk')
         mask=b.collapse_plateaus(corr,b.md.find_maxima(corr,shape=(11,11,1),threshold=168))
         seeds=np.argwhere(mask)
         for fraction in [0,.03,.05,.06,.10,.15]:
@@ -88,8 +90,11 @@ def run():
                     ax.annotate(str(item['size']),(item['x'],item['y']),xytext=(5,5),textcoords='offset points',color='white')
     fig.suptitle('Shallow-dip trial: fixed detection threshold; numbers are assigned pixel counts')
     fig.savefig(OUT/'comparison.png',dpi=150)
-    report['input_hashes']={r:b.hashlib.sha256((ROOT/(r+'.npy')).read_bytes()).hexdigest() for r in ['center','right']}
+    report['input_hashes']={r:b.hashlib.sha256((input_dir/(r+'.npy')).read_bytes()).hexdigest() for r in ['center','right']}
     (OUT/'report.json').write_text(b.json.dumps(report,indent=2))
     print(OUT); print(b.json.dumps({k:report[k] for k in ['synthetic','runs','reviewed_cases']},indent=2))
 
-if __name__=='__main__': run()
+if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('input_dir', type=Path)
+    run(parser.parse_args().input_dir)
