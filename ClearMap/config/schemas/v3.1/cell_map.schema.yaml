@@ -37,6 +37,7 @@ properties:
               properties:
                 shape: { type: integer }
                 h_max: { type: ["number", "null"] }
+                threshold: { type: ["number", "null"] }
 
             shape_detection:
               type: object
