@@ -29,6 +29,7 @@ import ClearMap.ImageProcessing.Topology.Topology3d as t3d
  
 import ClearMap.ParallelProcessing.DataProcessing.ArrayProcessing as ap
 import ClearMap.ParallelProcessing.DataProcessing.ConvolvePointList as cpl
+from ClearMap.IO.source import geometry_utils
 
 import ClearMap.Utils.Timer as tmr
 
@@ -505,8 +506,13 @@ def skeletonize_index(binary, points = None, steps = None, removals = False,
   -------
   skeleton : array
     The skeleton of the binary input.
-  points : nxd array
-    The point coordinates of the skeleton.
+  points : array
+    The flat indices of the skeleton points, in ``binary.reshape(-1, order='A')``.
+
+  Note
+  ----
+  The skeletonization is done in place on the binary. Copy the binary if
+  needed for further processing.
   """
   n_processes = sanitize_n_processes(n_processes)
   
@@ -529,6 +535,11 @@ def skeletonize_index(binary, points = None, steps = None, removals = False,
     if not t3d.check_border(binary):
       raise ValueError('The binary array needs to have not points on the border!')
 
+  # The points are removed through the flat array: it must be a view. A non-contiguous binary (a slice of a larger array)
+  # is skeletonized in a contiguous copy, which is written back at the end.
+  original = binary
+  if geometry_utils.order(binary) is None:
+    binary = np.ascontiguousarray(binary)
   binary_flat = binary.reshape(-1, order = 'A')
 
   # detect points
@@ -642,6 +653,10 @@ def skeletonize_index(binary, points = None, steps = None, removals = False,
     radii = cpl.convolve_3d_indices(death, t3d.n18, points, sink_dtype='uint16', processes=n_processes)
   else:
     radii = None
+
+  if binary is not original:
+    original[...] = binary
+    binary = original
 
   result = [binary]
   if return_points:
