@@ -39,3 +39,18 @@ def test_the_shapes_of_the_cells_grow_from_fractional_centers_with_an_h_max_tran
     cells = cells.sort_values('x')
     np.testing.assert_array_equal(cells[['x', 'y', 'z']].to_numpy(), [[4.5, 4.5, 4.5], [11, 11, 11]])
     np.testing.assert_array_equal(cells['size'].to_numpy(), [64, 27])
+
+
+def test_a_maximum_below_the_shape_threshold_is_not_a_cell_with_an_h_max_transform():
+    image = np.full((30, 15, 15), 100, dtype=np.uint16)
+    image[3:6, 6:9, 6:9] = 1000
+    image[20:23, 6:9, 6:9] = 400  # A maximum, below the shape threshold
+    parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
+                     maxima_detection=dict(h_max=50, shape=5, threshold=200, valid=True, save=False),
+                     shape_detection=dict(threshold=600, save=False),
+                     intensity_detection=dict(method='max', shape=3, measure=['source']))
+
+    cells = Cells.detect_cells_block(block.Block(source=dispatch.as_source(image), slicing=ALL, valid_slicing=ALL),
+                                     parameter=parameter, n_threads=1)
+
+    np.testing.assert_array_equal(cells[['x', 'y', 'z', 'size', 'source']].to_numpy(), [[4, 7, 7, 27, 1000]])

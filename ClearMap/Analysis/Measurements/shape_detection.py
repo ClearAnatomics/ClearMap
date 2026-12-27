@@ -212,7 +212,8 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
         timer.print_elapsed_time('Shape detection')
 
     if return_sizes:
-        max_label = shapes.max()
+        # One size per seed: a seed below the threshold, or cut away, has no shape, and its size is 0, not missing
+        max_label = shapes.max() if seeds_as_labels else max(int(shapes.max()), seeds.shape[0])
         sizes = find_size(shapes, max_label=max_label)
     
         if as_binary_mask:
