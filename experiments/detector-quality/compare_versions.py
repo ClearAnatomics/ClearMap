@@ -30,7 +30,7 @@ import numpy as np
 REPOSITORY = Path(__file__).resolve().parents[2]
 VERSIONS = {'before': '71444a5',    # ClearMap before the detection fixes of the fork
             'upstream': '81193ca',  # ClearMap 3.1.5 without them
-            'fixed': 'cad9633'}     # The fork, with ClearMap 3.1.5 and the fixes
+            'fixed': '33b6e61'}     # The fork, with ClearMap 3.1.5 and the fixes
 
 # Vessel graphs need graph_tool, and the cell detection of the older versions imports it without using it
 STAND_IN = '''import importlib.util, sys

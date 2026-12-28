@@ -624,3 +624,5 @@ against the reference):
   second voxels of a tied maximum.
 - No cell moved: this image has no plateau of tied maxima large enough, and no saturation.
   The fix of the flat-topped cells is not tested by it.
+- 33b6e61, which also grows the blocks that cut a plateau of maxima, gives the same tables as
+  cad9633 with overlaps of 5 and 12.
