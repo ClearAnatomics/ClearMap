@@ -44,6 +44,16 @@ def test_the_intensity_is_measured_in_a_ball_of_the_given_radius():
     np.testing.assert_allclose(np.sort(cells['source']), [100 + 700 / n_pixels, 100 + 900 / n_pixels])
 
 
+@pytest.mark.parametrize('options, n_pixels', [
+    (dict(shape=None), 123),  # Default radius 3
+    (dict(shape=0), 1),
+    (dict(shape=2, save=None), 33),
+])
+def test_intensity_options_without_shapes(options, n_pixels):
+    cells = _detect_cells(_two_cells(), intensity_detection=dict(method='mean', measure=['source'], **options))
+    np.testing.assert_allclose(np.sort(cells['source']), [100 + 700 / n_pixels, 100 + 900 / n_pixels])
+
+
 @pytest.mark.parametrize('order', ['C', 'F'])
 @pytest.mark.parametrize('slicing', [(slice(None), slice(None), slice(2, 10)), (slice(2, 19), slice(1, 18), slice(2, 10))])
 def test_the_intensity_is_measured_in_a_block_of_a_larger_image(order, slicing):
