@@ -424,9 +424,11 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
             parameter_maxima = {}
 
     if parameter_maxima:
+        parameter_maxima = dict(parameter_maxima)  # A copy: blocks processed without subprocess share the parameter
         valid = parameter_maxima.pop('valid', None)
         maxima = run_step('maxima_detection', dog, md.find_maxima, extra_kwargs={'verbose': parameter.get('verbose')},
-                          remove_previous_result=False, **default_step_params)
+                          remove_previous_result=False,
+                          **{**default_step_params, 'parameter': {**parameter, 'maxima_detection': parameter_maxima}})
         # center of maxima
         if parameter_maxima['h_max']:
             centers = md.find_center_of_maxima(source.array, maxima=maxima, verbose=parameter.get('verbose'))

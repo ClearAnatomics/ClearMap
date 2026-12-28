@@ -573,3 +573,24 @@ the same 689 in all runs.
 - After: no size and no mask voxel differs.
 The synthetic cells are dense and the blocks thin, so the share of cells affected
 is not an estimate for real data. Overlaps shorter than a cell are not tested.
+
+### Flat-topped cells reported at their center, 2026-12-27
+
+label_representatives returned the first voxel of each plateau in array order,
+so a cell with a flat top was reported at the edge of that top. It now returns
+the voxel of the plateau closest to its center of mass (always in the plateau, as
+it seeds the watershed), computed relative to the plateau so that overlapping
+blocks pick the same one.
+
+detect_cells on 250 synthetic flat balls (radius 2.5 to 4.8 voxels), distance
+from the reported to the true center: mean 3.53, max 4.58 before; 0 after. All
+250 found once, with the same table in blocks as in one block.
+
+Cost on a 500x500x60 block: with 20000 one-voxel maxima 0.23 s and 257 MB before,
+0.04 s and 2 MB after; if the whole block is one plateau, 0.11 s and 257 MB
+before, 2.9 s and 1030 MB after.
+
+Also fixed: detect_cells_block popped 'valid' from the parameter it was given.
+Without subprocess (processes=0 or 'serial') the blocks share it, so only the
+first dropped its halo cells: 1475 cells instead of 689 on the synthetic volume of
+the previous entry, 689 after. Runs with subprocesses were not affected.
