@@ -594,3 +594,33 @@ Also fixed: detect_cells_block popped 'valid' from the parameter it was given.
 Without subprocess (processes=0 or 'serial') the blocks share it, so only the
 first dropped its halo cells: 1475 cells instead of 689 on the synthetic volume of
 the previous entry, 689 after. Runs with subprocesses were not affected.
+
+### Versions compared on a real image, 2026-12-28
+
+compare_versions.py runs the detection of several versions on the same image, with the
+steps and defaults of the cell map pipeline. Image: the 667x510x30 crop of mouse cortex
+of the cellfinder test data (tests/data/integration/detection/crop_planes/ch0, voxels of
+2x2x5 um, commit 7624255). Threshold 500, background 10, maxima 5, size filter 50 to 900.
+
+Reference: the crop as a single block, where 3.1.5 and the fork give the same 2277 cells
+and sizes, with 522 in the size filter. In 4 blocks (4 processes), all versions find the
+same cells but their sizes differ. Cells in the filter (wrongly kept / wrongly dropped
+against the reference):
+
+| Overlap (size_min, size_max) | 3.1.5 (81193ca) | Fork (cad9633) |
+| --- | --- | --- |
+| 5 (10, 16), the default | 607 (91 / 6) | 530 (17 / 9) |
+| 8 (16, 22) | 628 (108 / 2) | 527 (7 / 2) |
+| 12 (18, 24) | 607 (90 / 5) | 522 (0 / 0) |
+| 16 (20, 24) | 596 (82 / 8) | 522 (0 / 0) |
+
+- The blocks depend on the number of processes: with the default overlap, 1 process gives
+  3 blocks and 568 cells in the filter with 3.1.5 (527 with the fork), 2 or 4 processes
+  give 4 blocks and 607 (530).
+- What remains with the fork comes from an overlap shorter than the groups of touching
+  cells: 5 planes are not enough here, 12 are.
+- 71444a5 (before 3.1.5) has 565 cells in the filter with a single block: 3.1.5 leaves a line
+  between touching cells, so they are slightly smaller. It also lists 6 more cells: 5 are
+  second voxels of a tied maximum.
+- No cell moved: this image has no plateau of tied maxima large enough, and no saturation.
+  The fix of the flat-topped cells is not tested by it.
