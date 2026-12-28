@@ -22,10 +22,11 @@ def _image():
     return (100 + blob(A) + blob(B)).astype(np.uint16)
 
 
-def _detect(valid_slicing, shape_detection=True):
+def _detect(valid_slicing, shape_detection=True, *, binary=False, save=False):
     parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
                      maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
-                     shape_detection=dict(threshold=200, save=False) if shape_detection else None,
+                     shape_detection=dict(threshold=200, save=save, as_binary_mask=binary,
+                                          watershed_line=not binary) if shape_detection else None,
                      intensity_detection=dict(method='sum', shape=3, measure=['source']) if shape_detection else None)
     source = block.Block(source=clearmap_io.as_source(_image()), slicing=ALL, valid_slicing=valid_slicing)
     return Cells.detect_cells_block(source, parameter=parameter, n_threads=1).sort_values('x')
@@ -76,3 +77,23 @@ def test_the_blocks_can_share_their_parameter():
     for _ in range(2):
         cells = Cells.detect_cells_block(source, parameter=parameter, n_threads=1)
         assert cells[['x', 'y', 'z']].to_numpy().tolist() == [list(A)]
+
+
+@pytest.mark.parametrize('valid_slicing, center', [(VALID_A_ONLY, A), ((slice(14, None), *ALL[1:]), B)])
+def test_binary_mask_preserves_each_cells_intensity(valid_slicing, center):
+    whole = _detect(ALL)
+    border = _detect(valid_slicing, binary=True)
+    assert border['x'].tolist() == [center[0]]
+    assert border['source'].iloc[0] == pytest.approx(whole.loc[whole.x == center[0], 'source'].iloc[0])
+
+
+def test_binary_mask_saves_foreground_without_label_ids(tmp_path):
+    path = tmp_path / 'mask.npy'
+    np.save(path, np.zeros(_image().shape, dtype=np.uint16))
+    cells = _detect(ALL, binary=True, save=str(path))
+    mask = np.load(path)
+    assert mask[A] == mask[B] == 1
+    whole = _detect(ALL)
+    assert set(np.unique(mask)) == {0, 1}
+    assert mask.sum() == whole['size'].sum()
+    np.testing.assert_array_equal(cells['size'], whole['size'])
