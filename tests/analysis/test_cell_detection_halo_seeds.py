@@ -76,3 +76,25 @@ def test_the_blocks_can_share_their_parameter():
     for _ in range(2):
         cells = Cells.detect_cells_block(source, parameter=parameter, n_threads=1)
         assert cells[['x', 'y', 'z']].to_numpy().tolist() == [list(A)]
+
+
+@pytest.mark.parametrize('with_shapes', [False, True])
+@pytest.mark.parametrize('start, stop', [(50, 111), (60, 131), (0, 168)])
+def test_wide_plateau_has_one_center_across_cropped_blocks(start, stop, with_shapes):
+    image = np.zeros((168, 15, 15), dtype=np.uint16)
+    image[start:stop, 7, 7] = 1000
+    parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
+                     maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
+                     shape_detection=dict(threshold=200, save=False) if with_shapes else None,
+                     intensity_detection=None)
+
+    def detect(crop, valid):
+        source = block.Block(source=clearmap_io.as_source(image), slicing=(crop, *ALL[1:]),
+                             valid_slicing=(valid, *ALL[1:]))
+        return Cells.detect_cells_block(source, parameter=parameter, n_threads=1)[['x', 'y', 'z']].values.tolist()
+
+    whole = detect(slice(None), slice(None))
+    assert whole == [[(start + stop - 1) // 2, 7, 7]]
+    left = detect(slice(0, 100), slice(0, 84))
+    right = detect(slice(68, 168), slice(16, 100))
+    assert left + right == whole
