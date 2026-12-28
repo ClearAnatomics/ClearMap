@@ -81,7 +81,7 @@ def _flatten(source, strides=None):
   source : array
     The source.
   strides : array or None
-    The strides if the source is already flat. If None, those of the source.
+    Only used for flat sources. For 3D sources, derive strides from the flattened layout.
 
   Returns
   -------
@@ -92,7 +92,7 @@ def _flatten(source, strides=None):
   """
   if not isinstance(source, np.ndarray):
     source = dispatch.as_source(source).as_buffer()
-  if strides is None:
+  if source.ndim != 1 or strides is None:
     if geometry_utils.order(source) is None:
       source = np.ascontiguousarray(source)
     strides = element_strides(source)
