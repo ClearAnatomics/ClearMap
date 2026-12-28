@@ -540,8 +540,11 @@ def _detect_cells_crop(source, parameter, n_threads, result_directory):
                                                   parameter.get('verbose'))
 
         # The radius of the ball to measure in when there are no cell shapes. Not a parameter of sd.find_intensity
-        r = parameter_intensity.pop('shape', 3)
-        if isinstance(r, (tuple, list)):
+        parameter_intensity.pop('save', None)
+        r = parameter_intensity.pop('shape', None)
+        if r is None:
+            r = 3
+        elif isinstance(r, (tuple, list)):
             r = r[0]
 
         for m in measure:
