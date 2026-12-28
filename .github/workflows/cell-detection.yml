@@ -1,0 +1,30 @@
+name: Cell detection
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install test dependencies
+        run: |
+          python -m pip install pytest 'setuptools<80' cython numpy==1.26.4 'pandas<3' scipy \
+            scikit-image 'opencv-python-headless<4.12' matplotlib tifffile h5py \
+            configobj natsort psutil tqdm lxml pyyaml
+      - name: Run cell detection tests
+        env:
+          # ClearMap compiles Cython extensions on first import.
+          CFLAGS: -O0
+          CXXFLAGS: -O0
+        run: python -m pytest -q tests/analysis/test_cell_detection_*.py
