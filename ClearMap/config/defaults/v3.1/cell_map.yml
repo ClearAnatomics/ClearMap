@@ -10,6 +10,7 @@ templates:
       maxima_detection:
         shape: 5
         h_max: null
+        threshold: null  # e.g. 600: ignore the maxima below this. null: those below the shape threshold only
       shape_detection:
         threshold: 500
       test_set_slicing:

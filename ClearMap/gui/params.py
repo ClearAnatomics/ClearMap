@@ -1307,6 +1307,7 @@ class ChannelCellMapParams(ChannelUiParameter, OrthoviewerSlicingMixin):
     background_correction_diameter: List[int]
     maxima_shape: int
     h_max: int | None
+    maxima_threshold: int | None
     detection_threshold: int
     cell_filter_size: List[int]
     cell_filter_intensity: List[int]
@@ -1340,6 +1341,8 @@ class ChannelCellMapParams(ChannelUiParameter, OrthoviewerSlicingMixin):
             'maxima_shape': ParamLink(['detection', 'maxima_detection', 'shape'], self.tab.maximaShape),
             'h_max': ParamLink(['detection', 'maxima_detection', 'h_max'], self.tab.hMaxSinglet,
                                default=None, missing_ok=True),
+            'maxima_threshold': ParamLink(['detection', 'maxima_detection', 'threshold'],
+                                          self.tab.maximaThresholdSinglet, default=None, missing_ok=True),
             'detection_threshold': ParamLink(['detection', 'shape_detection', 'threshold'], self.tab.detectionThreshold),
             'cell_filter_size': ParamLink(['cell_filtration', 'thresholds', 'size'], self.tab.cellFilterThresholdSizeDoublet),
             'cell_filter_intensity': VectorLink(['cell_filtration', 'thresholds', 'intensity'],

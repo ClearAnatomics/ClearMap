@@ -44,6 +44,7 @@ Configuration
 Parameters are read from the ``cell_map`` config section:
 
 * ``detection.background_correction.diameter``
+* ``detection.maxima_detection.threshold`` (optional)
 * ``detection.maxima_detection.shape`` / ``h_max``
 * ``detection.shape_detection.threshold``
 * ``cell_filtration.thresholds.size`` / ``intensity``
@@ -367,6 +368,9 @@ class CellDetector(ChannelPipelineOrchestrator):
         cell_detection_param['background_correction']['shape'] = self.config['detection']['background_correction']['diameter']
         cell_detection_param['maxima_detection']['shape'] = self.config['detection']['maxima_detection']['shape']
         cell_detection_param['maxima_detection']['h_max'] = self.config['detection']['maxima_detection']['h_max']
+        maxima_threshold = self.config['detection']['maxima_detection'].get('threshold')  # Not in older configs
+        if maxima_threshold is not None:
+            cell_detection_param['maxima_detection']['threshold'] = maxima_threshold
         cell_detection_param['intensity_detection']['measure'] = ['source']
         cell_detection_param['shape_detection']['threshold'] = self.config['detection']['shape_detection']['threshold']
         if tuning:
