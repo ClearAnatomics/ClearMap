@@ -714,6 +714,9 @@ def initialize_sink(sink=None, shape=None, dtype=None, order=None, memory=None, 
     Optional source to infer sink specifications from.
   return_buffer : bool
     If True, return also a buffer compatible with cython memory views.
+  as_1d : bool
+    If True, return the buffer as a 1d array. Raises a ValueError if the sink is not contiguous and the buffer would
+    be a copy (the results would be lost) or would not match the strides (they would be written to the wrong place).
   return_shape : bool
     If True, also return shape of the sink.
   return_strides : bool
@@ -741,7 +744,8 @@ def initialize_sink(sink=None, shape=None, dtype=None, order=None, memory=None, 
 
     if as_1d:
         flat = buffer.reshape(-1, order = 'A')
-        if buffer.size > 0 and not np.shares_memory(flat, buffer):  # the results would be written to a copy
+        # Every other element (sink[::2]) is flattened without a copy, but the strides are not those of the flat buffer
+        if not buffer.flags.forc and (return_strides or not np.shares_memory(flat, buffer)):
             raise ValueError(f'The sink of shape {buffer.shape!r} is not contiguous and cannot be processed as a 1d array!')
         buffer = flat
 
