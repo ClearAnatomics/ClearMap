@@ -648,7 +648,7 @@ class CellDetector(ChannelPipelineOrchestrator):
         blk_size = perf_params['size_max']
         overlap = perf_params['overlap']
         n_blocks = int(np.ceil((dim_size - blk_size) / (blk_size - overlap) + 1))
-        return n_blocks
+        return max(1, n_blocks)
 
     def export_to_clearmap1_fmt(self):
         """

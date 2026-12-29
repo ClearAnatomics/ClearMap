@@ -626,3 +626,24 @@ against the reference):
   The fix of the flat-topped cells is not tested by it.
 - 33b6e61, which also grows the blocks that cut a plateau of maxima, gives the same tables as
   cad9633 with overlaps of 5 and 12.
+
+### Default overlap of the cell detection from 5 to 12 planes, 2026-12-28
+
+The default blocks go from 10 to 16 planes with an overlap of 5, to 18 to 24 planes with an
+overlap of 12. Test on 180 planes: the cortex crop and its mirror image, three times, plus a
+noise of +-15 because the mirror doubles planes exactly, which makes ties that one block and
+several blocks break differently. Against a single block (2950 cells in the size filter), 4
+processes:
+
+| Overlap (size_min, size_max) | Wrongly kept / dropped | Time | Peak memory of a worker |
+| --- | --- | --- | --- |
+| 5 (10, 16) | 70 / 50 | 9.5 s | 488 MB |
+| 8 (14, 20) | 20 / 12 | 11.1 s | 527 MB |
+| 12 (18, 24) | 4 / 7 | 10.6 s | 579 MB |
+| 16 (24, 32) | 1 / 1 | 10.4 s | 707 MB |
+| 24 (36, 48) | 0 / 0 | 10.1 s | 950 MB |
+
+Without the noise: 86 / 54 with 5 and 24 / 31 with 12, 8.1 to 8.6 s and 10.1 to 10.5 s. Even an
+overlap of 40 leaves 21 / 21 there, so these are the ties.
+
+The config saved with a sample, and the user defaults in ~/.clearmap, keep their values.
