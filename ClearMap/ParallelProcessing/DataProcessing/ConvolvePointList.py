@@ -27,7 +27,9 @@ import ClearMap.Utils.array_checks as ac
 
 import pyximport;
 
-from ClearMap.IO import source_geometry
+from ClearMap.IO import dispatch
+from ClearMap.IO.source import geometry_utils
+from ClearMap.IO.source.Source import element_strides
 from ClearMap.Utils.utilities import sanitize_n_processes, available_cpu_count
 
 pyximport.install(setup_args={"include_dirs": [np.get_include()]}, reload_support=True)
@@ -65,6 +67,39 @@ def _prepare(source, kernel, sink, sink_dtype, npts, processes):
     raise ValueError(f'The sink has shape {sink.shape!r} but expected ({npts:d},)!')
   o = ac.check_dtype(ac.bool_as_uint8(sink), _DTYPES, 'sink')
   return d, k, sink, o, sanitize_n_processes(processes)
+
+
+def _flatten(source, strides=None):
+  """The source as a flat array, and its strides in this flat array.
+
+  A flat index counts the elements in the order of a contiguous source (no copy), and in C order in a non-contiguous
+  one, as in ``source.reshape(-1, order='A')``. A non-contiguous source is copied: its own strides are those of the
+  array it is taken from, not of the flat array.
+
+  Arguments
+  ---------
+  source : array
+    The source.
+  strides : array or None
+    The strides if the source is already flat. If None, those of the source.
+
+  Returns
+  -------
+  flat : array
+    The flat source.
+  strides : array
+    The strides, in elements.
+  """
+  if not isinstance(source, np.ndarray):
+    source = dispatch.as_source(source).as_buffer()
+  if strides is None:
+    if geometry_utils.order(source) is None:
+      source = np.ascontiguousarray(source)
+    strides = element_strides(source)
+  strides = ac.as_index_array(strides, 'strides', ndim=1)
+  if len(strides) != 3:  # read unchecked by the Cython code
+    raise ValueError(f'3 strides are required, found {len(strides):d}: the strides of a flat source must be given!')
+  return source.reshape(-1, order='A'), strides
 
 
 def convolve_3d(source, kernel, points = None, indices = None, x = None, y = None, z = None, sink = None, sink_dtype = None, strides = None, check_border = True, processes = available_cpu_count()):
@@ -115,7 +150,7 @@ def convolve_3d(source, kernel, points = None, indices = None, x = None, y = Non
   if points is not None:
     return convolve_3d_points(source, kernel, points, sink = sink, sink_dtype = sink_dtype, check_border = check_border, processes = processes);
   elif indices is not None:
-    return convolve_3d_indices(source, kernel, indices, sink = sink, sink_dtype = sink_dtype, check_border = check_border, processes = processes);
+    return convolve_3d_indices(source, kernel, indices, sink = sink, sink_dtype = sink_dtype, strides = strides, check_border = check_border, processes = processes);
   elif x is not None and y is not None and z is not None:
     return convolve_3d_xyz(source, kernel, x, y, z, sink = sink, sink_dtype = sink_dtype, check_border = check_border, processes = processes);
   else:
@@ -209,7 +244,7 @@ def convolve_3d_indices(source, kernel, indices, sink = None, sink_dtype = None,
   kernel : array
     Convolution kernel.
   indices : array
-    Indices to convolve.
+    Flat indices to convolve, in ``source.reshape(-1, order='A')``.
   sink : array
     Optional sink to write result to.
   sink_dtype : dtype)
@@ -227,11 +262,8 @@ def convolve_3d_indices(source, kernel, indices, sink = None, sink_dtype = None,
     List of results of convolution.
   """
   indices = ac.as_index_array(indices, 'indices', ndim=1)
-  d, k, sink, o, processes = _prepare(source.reshape(-1, order = 'A'), kernel, sink, sink_dtype, indices.shape[0], processes)
-
-  if strides is None:
-    strides = source_geometry.element_strides(source)
-  strides = ac.as_index_array(strides, 'strides', ndim=1)
+  source, strides = _flatten(source, strides)
+  d, k, sink, o, processes = _prepare(source, kernel, sink, sink_dtype, indices.shape[0], processes)
 
   if check_border:
     code.convolve_3d_indices(d, strides, k, indices, o, processes);
@@ -251,7 +283,7 @@ def convolve_3d_indices_if_smaller_than(source, kernel, indices, max_value, sink
   kernel : array
     Convolution kernel.
   indices : array
-    Indices to convolve.
+    Flat indices to convolve, in ``source.reshape(-1, order='A')``.
   max_value : float
     Checks if the convolution result is smaller than this value.
   sink : array
@@ -268,9 +300,8 @@ def convolve_3d_indices_if_smaller_than(source, kernel, indices, max_value, sink
   convolved : array
     List of results of convolution at specified points
   """
-  d = source.reshape(-1, order = 'A');
-  if source.dtype == bool:
-    d = d.view('uint8');
+  source, strides = _flatten(source, strides)
+  d = ac.bool_as_uint8(source)
     
   npts = indices.shape[0];
   
@@ -292,9 +323,6 @@ def convolve_3d_indices_if_smaller_than(source, kernel, indices, max_value, sink
   
   if processes is None:
     processes = available_cpu_count();
-  
-  if strides is None:
-    strides = np.array(source_geometry.element_strides(source), dtype=int);
   
   #print d.dtype, strides.dtype, kernel.dtype, o.dtype
   if check_border:
