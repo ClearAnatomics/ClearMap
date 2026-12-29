@@ -512,10 +512,19 @@ def _detect_cells_crop(source, parameter, n_threads, result_directory):
         if parameter.get('verbose'):
             timer = tmr.Timer(prefix)
         try:
-            parser = (lambda t: t[0])
-            shape, sizes = run_step('shape_detection', dog, sd.detect_shape, remove_previous_result=True, **default_step_params,
-            args = [centers], presave_parser=parser, extra_kwargs={'verbose': parameter.get('verbose'), 'processes': n_threads, 'return_sizes': True,
-                                                                  'reference': equalized})  # The relative cut, if set, trims each shape on the image before the DoG filter
+            binary = parameter_shape.get('as_binary_mask', False)
+            shape_kwargs = dict(verbose=parameter.get('verbose'), processes=n_threads, return_sizes=True,
+                                reference=equalized)
+            if binary:
+                # Keep labels for per-cell measurements, with the same boundaries as a binary watershed.
+                shape_kwargs.update(as_binary_mask=False, watershed_line=True)
+
+            def shape_to_save(result):
+                return result[0] > 0 if binary else result[0]
+
+            shape, sizes = run_step('shape_detection', dog, sd.detect_shape, args=[centers],
+                                    presave_parser=shape_to_save, extra_kwargs=shape_kwargs,
+                                    remove_previous_result=True, **default_step_params)
         except ClearMapValueError as err:
             if str(err) == 'An uint array with 0 values will lead to inconsistent results, consider a histogram transform or dtype conversion.':
                 warnings.warn('This block is likely to contain corrupted data, an empty output will be provided for this block.')
