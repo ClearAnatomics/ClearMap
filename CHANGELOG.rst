@@ -2,6 +2,79 @@
 Changelog
 =========
 
+3.2.0
+-----
+
+The libraries release: ClearMap moves to Qt 6, NumPy 2 and Python 3.14. The configuration files and the results of 3.1
+are unchanged, so an experiment of 3.1 opens as it is. This is the first release of the smaller steps announced for
+3.1: the next one is the modular release (3.3), then Windows compatibility.
+
+Libraries
+~~~~~~~~~
+
+- **Qt 6.** ClearMap imports Qt through ``qtpy``. PyQt6 is installed by the 3.2 environment and used when it is
+  installed. PyQt5 is kept for 3.2: set ``QT_API=pyqt5`` to use it (the environment file keeps PyQt5 selectable).
+  One module chooses the binding before anything imports Qt, and pyqtgraph follows it.
+- **NumPy 2** and pandas 2.2.2 or later; Cython 3; graph-tool is no longer pinned.
+- **Python 3.11 or later**; the environment is Python 3.14. Every worker pool is created with an explicit start method.
+- QtWebEngine and mpld3 are no longer dependencies: the group plots are matplotlib canvases with their toolbar.
+- The environment is named ``ClearMap3.2``.
+
+GUI
+~~~
+
+- A third theme, ``qdarkstyle-light``. The theme is chosen in the preferences (``system`` keeps the desktop style) and
+  applied at the next start. The colours of the messages and tooltips follow the theme.
+- The Qt resources are compiled at run time with the ``rcc`` of the loaded Qt: no generated resource module remains.
+- The list boxes of the designer files are one class, ``NumberListBox``. Fields which are empty are read as the empty
+  string, and a results folder which is not set is ``null`` in the config (an empty string is still read as not set).
+  Folder dialogs open in the home folder when no start folder is set.
+
+Upgrading experiments
+~~~~~~~~~~~~~~~~~~~~~
+
+- An upgrade of an experiment (config files converted, files renamed) is always confirmed. The GUI asks as before. From
+  a shell, ``python -m ClearMap.config.convert_config_versions <folder>`` upgrades a 2.1 experiment in the terminal,
+  with the suggested channel names (``raw`` becomes ``nuclei``, or ``vessels`` with an ``arteries`` channel) to accept
+  or change. A batch job (slurm) has no one to confirm and refuses: its experiment must be valid, so upgrade it
+  beforehand.
+
+Bug fixes
+~~~~~~~~~
+
+- Cluster: the job script activates ``ClearMap3.2`` by default.
+- The bug fixes of 3.1.4 (registration of channels aligned through a third channel, the upgrade of a 2.1 experiment,
+  the paths to the external programs, empty fields and folder dialogs) are in 3.2.0 too.
+- The bug fixes of 3.1.5 (below), and its deprecation of reading ``Asset.exists`` without the call, are in 3.2.0 too.
+
+3.1.6
+-----
+
+Bug fixes; the configuration files of 3.1.5 are unchanged. Stitch again the channels stitched with 3.1.0 to 3.1.5
+(first item below).
+
+- Stitching: the wobbly placement applies the offsets the wobbly alignment measured. Since 3.1.0 every slice of
+  every tile kept its rigid position: the offsets along the tiling axis, which the rigid alignment cannot measure,
+  and the drift of the tiles from slice to slice were lost, so the tiles of a channel stitched with the wobbly steps
+  (the default) could be misplaced by several pixels at their seams. Stitch these channels again, and the channels
+  which use their layout (the rigid alignment can be skipped: its result is reused), then compute again what was
+  computed from them.
+- Registration: channels created together with their data types (``Auto detect raw file patterns`` in the sample tab)
+  follow the reference channel. They kept an undecided partner and the parameter files of a channel aligned with
+  another one, so the reference channel, once aligned with the atlas by hand, was aligned by an affine transform only,
+  too coarse to annotate the brain regions. A partner set to or from the atlas by hand brings the default parameter
+  files of the new partner, unless the files were set by hand.
+- Registration: before aligning a channel with the atlas without a B-spline step, ``Run registration`` asks: add the
+  B-spline step to its parameter files, proceed anyway, or cancel. This also repairs the experiments set up before.
+- Which ClearMap runs: Help > About, the console at start-up, the top of the logs of each experiment and the technical
+  details of the error dialog give the version, commit and folder of the ClearMap which runs, and its Python (the home
+  folder written ``~``); the error dialog asks before including them. The commit is read from git in a clone, and an
+  installed copy knows the commit it was built from (``setup.py`` records it, also from the zip of a commit).
+  ``install_gui.sh`` no longer writes ``ClearMap/config/commit_info.py``.
+- Launcher: the menu entry starts ``clearmap-ui`` in the conda environment the installer created (it activated an
+  environment named ``ClearMapUi`` and ran ``clear_map_ui``, so it could start another install of ClearMap, or
+  nothing). Run ``install_gui.sh`` again to update the menu entry.
+
 3.1.5
 -----
 

@@ -5,7 +5,7 @@ its center, of radius intensity_detection["shape"].
 import numpy as np
 import pytest
 
-import ClearMap.IO.IO as clearmap_io
+from ClearMap.IO import dispatch
 import ClearMap.ParallelProcessing.Block as block
 from ClearMap.ImageProcessing.Experts import Cells
 from ClearMap.Utils.exceptions import ClearMapValueError
@@ -19,7 +19,7 @@ def _detect_cells(image, slicing=ALL, **parameter):
                         maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
                         shape_detection=None,
                         intensity_detection=dict(method='max', shape=3, measure=['source'])), **parameter}
-    source = block.Block(source=clearmap_io.as_source(image), slicing=slicing, valid_slicing=ALL)
+    source = block.Block(source=dispatch.as_source(image), slicing=slicing, valid_slicing=ALL)
     return Cells.detect_cells_block(source, parameter=parameter, n_threads=1)
 
 

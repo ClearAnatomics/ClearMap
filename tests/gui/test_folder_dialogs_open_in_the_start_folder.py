@@ -9,7 +9,6 @@ from ClearMap.gui import dialog_helpers
 class FakeFileDialog:
     """Records where the dialog was asked to open"""
     DontUseNativeDialog = 'DontUseNativeDialog'
-    Options = staticmethod(lambda option: option)  # PyQt5 enum flags, as ClearMap 3.1 uses them
     opened_in = []
 
     def getExistingDirectory(self, *, parent, caption, directory, options):

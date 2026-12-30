@@ -53,10 +53,10 @@ import pyqtgraph as pg
 from pyqtgraph import PlotWidget
 from qdarkstyle import DarkPalette
 
-from PyQt5 import QtCore, QtWidgets
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QIcon
-from PyQt5.QtWidgets import (QWidget, QDialogButtonBox, QListWidget, QListWidgetItem,
+from qtpy import QtCore, QtWidgets
+from qtpy.QtCore import Qt, QTimer, Signal
+from qtpy.QtGui import QColor, QIcon
+from qtpy.QtWidgets import (QWidget, QDialogButtonBox, QListWidget, QListWidgetItem,
                              QLayout, QHBoxLayout, QVBoxLayout, QGridLayout,
                              QPushButton, QTableWidget, QTableWidgetItem, QToolBox, QRadioButton,
                              QTreeWidget, QTreeWidgetItem, QTabWidget, QFileDialog,
@@ -265,7 +265,7 @@ class TwoListSelection(QWidget):
     moving them to a list of selected items.
     """
     #: Emitted when a single item is selected in either list. Argument: item text.
-    itemSelectionChanged = pyqtSignal(str)
+    itemSelectionChanged = Signal(str)
 
     def __init__(self, parent=None, input_title=None, output_title=None):
         super().__init__(parent)
@@ -347,7 +347,7 @@ class TwoListSelection(QWidget):
             item = sel[0]
             self.itemSelectionChanged.emit(item.text())
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def update_buttons_status(self):
         self.mBtnUp.setDisabled(not bool(self.mOutput.selectedItems()) or self.mOutput.currentRow() == 0)
         self.mBtnDown.setDisabled(not bool(self.mOutput.selectedItems()) or self.mOutput.currentRow() == (self.mOutput.count() - 1))
@@ -365,36 +365,36 @@ class TwoListSelection(QWidget):
         self.mBtnUp.clicked.connect(self.__on_mBtnUp_clicked)
         self.mBtnDown.clicked.connect(self.__on_mBtnDown_clicked)
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mBtnMoveToAvailable_clicked(self):
         """Move all selected rows from left to right."""
         for it in reversed(self.mInput.selectedItems()):          # reversed keeps order
             self.mOutput.addItem(self.mInput.takeItem(self.mInput.row(it)))
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mBtnMoveToSelected_clicked(self):
         """Move all selected rows from right to left."""
         for it in reversed(self.mOutput.selectedItems()):
             self.mInput.addItem(self.mOutput.takeItem(self.mOutput.row(it)))
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mButtonToAvailable_clicked(self):
         while self.mOutput.count() > 0:
             self.mInput.addItem(self.mOutput.takeItem(0))
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mButtonToSelected_clicked(self):
         while self.mInput.count() > 0:
             self.mOutput.addItem(self.mInput.takeItem(0))
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mBtnUp_clicked(self):
         row = self.mOutput.currentRow()
         currentItem = self.mOutput.takeItem(row)
         self.mOutput.insertItem(row - 1, currentItem)
         self.mOutput.setCurrentRow(row - 1)
 
-    @QtCore.pyqtSlot()
+    @QtCore.Slot()
     def __on_mBtnDown_clicked(self):
         row = self.mOutput.currentRow()
         currentItem = self.mOutput.takeItem(row)
@@ -496,7 +496,7 @@ class CheckableListWidget(QWidget):
     """A list widget where each item has a checkbox."""
 
     #: Emitted when an item's check state changes. Arguments: ``(index, checked, item_text)``.
-    check_state_changed = pyqtSignal(int, bool, str)
+    check_state_changed = Signal(int, bool, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -594,7 +594,7 @@ class DataFrameWidget(QWidget):  # TODO: optional format attribute with shape of
         for i in range(len(self.df.index)):
             for j in range(self.df.columns.size):
                 v = self.df.iloc[i, j]
-                if self.df.dtypes.iloc[j] == np.float_:
+                if self.df.dtypes.iloc[j] == np.float64:
                     self.table.setItem(i, j, QTableWidgetItem(f'{v:.{self.n_digits}}'))
                 else:
                     self.table.setItem(i, j, QTableWidgetItem(f'{v}'))
@@ -607,7 +607,7 @@ class WizardWidget:
     This class needs a src_folder, a ui_name, a ui_title. The ui names and titles are used to build
     a dialog from the ui file of the same name and parametrise the dialog
     """
-    def __init__(self, ui_name, ui_title, src_folder="", params=None, app=None, size=None, patch_parent_class='QDialog'):
+    def __init__(self, ui_name, ui_title, src_folder="", params=None, app=None, size=None):
         """
         Initialize the dialog
 
@@ -630,7 +630,7 @@ class WizardWidget:
         self.params = params
         self.app = app or QtWidgets.QApplication.instance()
 
-        dlg = create_clearmap_widget(ui_name, patch_parent_class=patch_parent_class, window_title=ui_title)
+        dlg = create_clearmap_widget(ui_name, window_title=ui_title)
 
         if size is not None:
             if size[0] is None:
@@ -644,7 +644,6 @@ class WizardWidget:
         self.setup()
 
         # self.dlg.setStyleSheet(qdarkstyle.load_stylesheet())
-        self.__fix_btn_boxes_text()
         self.connect_buttons()
 
     # Abstract
@@ -655,14 +654,6 @@ class WizardWidget:
         but should be implemented in the subclass
         """
         raise NotImplementedError
-
-    def __fix_btn_boxes_text(self):
-        """
-        Patch the name of button boxes to match the text in the ui file
-        """
-        for btn_box in self.dlg.findChildren(QDialogButtonBox):
-            if btn_box.property('applyText'):
-                btn_box.button(QDialogButtonBox.Apply).setText(btn_box.property('applyText'))
 
     def connect_buttons(self):
         """
@@ -722,7 +713,7 @@ class ManageAssetsWidget(WizardWidget):
                                                output_title='Selected assets:')
 
         super().__init__('assets_manipulation', 'Assets management wizard',
-                         src_folder, params, app, [600, 1200], 'QWidget')
+                         src_folder, params, app, [600, 1200])
 
         # self.dlg.setModal(False)
         # self.dlg.show()
@@ -955,7 +946,7 @@ class ManageAssetsWidget(WizardWidget):
         return params
 
     def crop_dialog(self):
-        dlg = create_clearmap_widget('crop_dialog.ui', patch_parent_class='QDialog')  # FIXME: create ui file
+        dlg = create_clearmap_widget('crop_dialog.ui')  # FIXME: create ui file
         self.ortho_viewer.setup(self.selected_assets[0].source, self.params, dlg)
         dvs = self.ortho_viewer.plot_orthogonal_views()
 
@@ -988,7 +979,7 @@ class ManageAssetsWidget(WizardWidget):
             return True
 
     def resample_dialog(self):
-        dlg = create_clearmap_widget('resample_dialog.ui', patch_parent_class='QDialog')  # FIXME: create ui file
+        dlg = create_clearmap_widget('resample_dialog.ui')  # FIXME: create ui file
         dlg.xScaleSpinBox.valueChanged.connect(functools.partial(self.update_resample_params, 'x_scale'))
         dlg.yScaleSpinBox.valueChanged.connect(functools.partial(self.update_resample_params, 'y_scale'))
         dlg.zScaleSpinBox.valueChanged.connect(functools.partial(self.update_resample_params, 'z_scale'))
@@ -1147,7 +1138,7 @@ class PatternDialog(WizardWidget):
         Add a new group of widgets to the dialog
         This is a group of widgets to define a pattern for a set of image files (typically a channel)
         """
-        group_controls = create_clearmap_widget('image_group_ctrls.ui', patch_parent_class='QWidget')
+        group_controls = create_clearmap_widget('image_group_ctrls.ui')
         self.dlg.patternToolBox.addItem(group_controls, f'Image group {self.n_image_groups}')
 
         group_controls.patternButtonBox.button(QDialogButtonBox.Apply).clicked.connect(self.validate_pattern)
@@ -1517,13 +1508,10 @@ class LandmarksSelectorDialog(WizardWidget):  # TODO: bind qColorDialog to color
 
     def __initialize_viewers(self):
         for img_type, dv in self.data_viewers.items():
-            scatter = pg.ScatterPlotItem()
             dv.enable_mouse_clicks()
-            dv.view.addItem(scatter)
-            dv.scatter = scatter
-            dv.scatter_coords = Scatter3D(self.get_coords(img_type),
-                                          colors=np.array(self.colors),
-                                          z_radius=3)
+            dv.overlay_scatter(Scatter3D(self.get_coords(img_type),
+                                         colors=np.array(self.colors),
+                                         z_radius=3))
             dv.mouse_clicked.connect(functools.partial(self.set_current_coords, img_type=img_type))
 
     @property
@@ -1731,13 +1719,13 @@ class StructureSelector(WizardWidget):
 
 class PerfMonitor(QWidget):
     #: Emitted when CPU values update. Arguments: ``(cpu_percent, thread_percent, ram_percent)``.
-    cpu_vals_changed = QtCore.pyqtSignal(int, int, int)
+    cpu_vals_changed = QtCore.Signal(int, int, int)
     #: Emitted when GPU values update. Arguments: ``(gpu_percent, vram_percent)``.
-    gpu_vals_changed = QtCore.pyqtSignal(int, int)
+    gpu_vals_changed = QtCore.Signal(int, int)
     # Internal: a CPU sample taken in the sampler thread, delivered (queued) to the main thread
-    _cpu_sampled = QtCore.pyqtSignal(int, int, int)
+    _cpu_sampled = QtCore.Signal(int, int, int)
     # Internal: a GPU sample taken in its sampler thread, delivered (queued) to the main thread
-    _gpu_sampled = QtCore.pyqtSignal(int, int)
+    _gpu_sampled = QtCore.Signal(int, int)
 
     def __init__(self, parent, fast_period, slow_period, *args, **kwargs):
         super().__init__(parent, *args, **kwargs)
@@ -1940,11 +1928,11 @@ def channel_page_id_of(page) -> ChannelPageId | None:
 
 class ExtendableTabWidget(QTabWidget):
     #: Emitted when the ``(+)`` tab is clicked.
-    addTabClicked = pyqtSignal()
+    addTabClicked = Signal()
     #: Emitted when a channel tab is clicked. Argument: channel name.
-    channelChanged = pyqtSignal(str)
+    channelChanged = Signal(str)
     #: Emitted when a channel tab is renamed. Arguments: ``(old_name, new_name)``.
-    channelRenamed = pyqtSignal(str, str)
+    channelRenamed = Signal(str, str)
 
     def __init__(self, parent=None, with_add_tab=True):
         super().__init__(parent)
@@ -2021,7 +2009,7 @@ class ExtendableTabWidget(QTabWidget):
 
 class FileDropListWidget(QListWidget):  # TODO: check if I need dragMoveEvent
     #: Emitted when items are added or removed.
-    itemsChanged = pyqtSignal()
+    itemsChanged = Signal()
     def __init__(self, parent=None, plus_btn=None, minus_btn=None):
         super().__init__(parent)
         self.setAcceptDrops(True)
@@ -2097,9 +2085,9 @@ class LandmarksWeightsPanel(QFrame):
     in the controller.
     """
     #: Emitted when any slider changes. Argument: full list of weights (0–100).
-    weightsChanged = pyqtSignal(list)           # emits the full 0..100 list (ints)
+    weightsChanged = Signal(list)           # emits the full 0..100 list (ints)
     #: Emitted when a single slider changes. Arguments: ``(index, value)``.
-    weightAtChanged = pyqtSignal(int, int)      # emits (idx, 0..100)
+    weightAtChanged = Signal(int, int)      # emits (idx, 0..100)
 
     def __init__(self, parent: QWidget = None,
                  value_to_model=None, model_to_value=None):
@@ -2237,7 +2225,7 @@ class GraphFilterList(QWidget):
       default) and ``'filter_{i}_or_btn'``.
     """
     #: Emitted when filters are added or modified.
-    filtersChanged = pyqtSignal()
+    filtersChanged = Signal()
 
     def __init__(self, layout: QVBoxLayout, parent: Optional[QWidget] = None):
         super().__init__(parent)
@@ -2255,7 +2243,7 @@ class GraphFilterList(QWidget):
             self._layout.addWidget(combine_widget)
 
         # The actual filter row UI from your .ui file
-        filter_widget = create_clearmap_widget('graph_filter_params', 'QWidget')
+        filter_widget = create_clearmap_widget('graph_filter_params')
         filter_widget.setObjectName(f'filter_{self._row_count}')
         title = title or f'Filter {self._row_count + 1}'
         filter_widget.groupBox.setTitle(title)
@@ -2429,7 +2417,7 @@ class ComparisonsWidgetAdapter:
 class GroupPage:
     """Wrapper around one sample_group_controls.ui page."""
     def __init__(self, *, ui_name: str = 'sample_group_controls.ui', start_folder_getter=lambda: ""):
-        self._widget: QWidget = create_clearmap_widget(ui_name, patch_parent_class='QWidget')
+        self._widget: QWidget = create_clearmap_widget(ui_name)
         self._start = start_folder_getter
         self._config_connected = False  # avoid dupes when wiring up new pages in GroupsWidgetAdapter
 
@@ -2724,7 +2712,7 @@ class NProcessesWidget(QWidget):
     it can be used transparently by ``ParamLink``.
     """
     #: Emitted when the spin box value changes. Argument: new value.
-    valueChanged = pyqtSignal(int)
+    valueChanged = Signal(int)
 
     def __init__(self, parent: QWidget | None = None, label: str = 'n_processes'):
         """
@@ -2749,7 +2737,7 @@ class NProcessesWidget(QWidget):
         layout.addWidget(self._label)
         layout.addWidget(self._spin)
 
-        self._spin.valueChanged[int].connect(self._on_spin_changed)
+        self._spin.valueChanged.connect(self._on_spin_changed)
 
     # API compatible with QSpinBox / ParamLink
     def value(self) -> int:
@@ -2858,7 +2846,7 @@ class BlockProcessingWidget(QGroupBox):
 class ClickableFrame(QFrame):
     """A QFrame that emits a ``clicked`` signal on mouse press."""
     #: Emitted on mouse press.
-    clicked = pyqtSignal()
+    clicked = Signal()
 
     def mousePressEvent(self, event):
         self.clicked.emit()

@@ -28,10 +28,10 @@ from datetime import datetime
 import numpy as np
 
 import pyqtgraph as pg
-from PyQt5 import QtWidgets
-from PyQt5.QtCore import QEvent, QRect, QSize, pyqtSignal, Qt
-from PyQt5.QtGui import QPainter, QIcon
-from PyQt5.QtWidgets import (QWidget, QRadioButton, QLabel, QSplitter, QApplication, QSizePolicy, QPushButton,
+from qtpy import QtWidgets
+from qtpy.QtCore import QEvent, QRect, QSize, Signal, Qt
+from qtpy.QtGui import QPainter, QIcon
+from qtpy.QtWidgets import (QWidget, QRadioButton, QLabel, QSplitter, QApplication, QSizePolicy, QPushButton,
                              QCheckBox, QGraphicsPathItem, QGridLayout, QLineEdit, QScrollArea, QFileDialog, QSpinBox)
 
 from ClearMap.Utils.utilities import runs_on_spyder
@@ -55,7 +55,7 @@ if not pg.QAPP:
 
 class DataViewer(QWidget):
     #: Triggered when the mouse is clicked in the image view. The signal emits the x, y, and z coordinates of the click.
-    mouse_clicked = pyqtSignal(int, int, int)
+    mouse_clicked = Signal(int, int, int)
 
     def __init__(self, source,
                  points=None, vectors=None, orientations=None, annotation=None,
@@ -483,14 +483,14 @@ class DataViewer(QWidget):
 
             box.setMaximumWidth(50)
             box.setChecked(True)
-            box.stateChanged.connect(ft.partial(self.toggle_layer, i))
+            box.toggled.connect(ft.partial(self.toggle_layer, i))  # A bool (stateChanged gives an int)
             axis_tools_layout.addWidget(box, 1, i)
             self.axis_buttons.append(box)
 
         return axis_tools_layout, axis_tools_widget
 
-    def toggle_layer(self, i, state):
-        self.image_items[i].setVisible(state == Qt.Checked)
+    def toggle_layer(self, i, checked: bool):
+        self.image_items[i].setVisible(checked)
 
     def __get_colors(self, default_lut):
         if self.n_sources == 1:
@@ -733,6 +733,18 @@ class DataViewer(QWidget):
 
         return scaled_size, zoom_factor
 
+    def overlay_scatter(self, scatter_coords):
+        """
+        Draw the markers of a scatter on top of the slices, from the next :meth:`refresh` on.
+
+        Arguments
+        ---------
+        scatter_coords : ClearMap.Visualization.Qt.widgets.Scatter3D
+            The markers and their positions.
+        """
+        self.scatter = pg.ScatterPlotItem()
+        self.view.addItem(self.scatter)
+        self.scatter_coords = scatter_coords
 
     def plot_scatter_markers(self, ax, index):
         coords = self.scatter_coords
@@ -1055,7 +1067,7 @@ def _test():
     DataViewer(img1)
     if not runs_on_spyder():
         instance = QApplication.instance()
-        instance.exec_()
+        instance.exec()
     points = np.array(np.where(img1 > 0.99)).T
     points.shape
 

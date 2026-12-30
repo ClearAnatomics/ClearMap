@@ -6,7 +6,7 @@ its neighbour starts, as when the whole image is one block, instead of flooding 
 import numpy as np
 import pytest
 
-import ClearMap.IO.IO as clearmap_io
+from ClearMap.IO import dispatch
 import ClearMap.ParallelProcessing.Block as block
 from ClearMap.ImageProcessing.Experts import Cells
 
@@ -28,7 +28,7 @@ def _detect(valid_slicing, shape_detection=True, *, binary=False, save=False):
                      shape_detection=dict(threshold=200, save=save, as_binary_mask=binary,
                                           watershed_line=not binary) if shape_detection else None,
                      intensity_detection=dict(method='sum', shape=3, measure=['source']) if shape_detection else None)
-    source = block.Block(source=clearmap_io.as_source(_image()), slicing=ALL, valid_slicing=valid_slicing)
+    source = block.Block(source=dispatch.as_source(_image()), slicing=ALL, valid_slicing=valid_slicing)
     return Cells.detect_cells_block(source, parameter=parameter, n_threads=1).sort_values('x')
 
 
@@ -58,7 +58,7 @@ def test_a_flat_topped_cell_is_found_at_its_center_and_by_one_block_only():
                      shape_detection=dict(threshold=200, save=False), intensity_detection=None)
 
     def detect(valid_x):
-        source = block.Block(source=clearmap_io.as_source(image), slicing=ALL,
+        source = block.Block(source=dispatch.as_source(image), slicing=ALL,
                              valid_slicing=(valid_x, slice(None), slice(None)))
         return Cells.detect_cells_block(source, parameter=parameter, n_threads=1)[['x', 'y', 'z']].to_numpy().tolist()
 
@@ -71,7 +71,7 @@ def test_the_blocks_can_share_their_parameter():
     parameter = dict(illumination_correction=None, background_correction=None, equalization=None, dog_filter=None,
                      maxima_detection=dict(h_max=None, shape=5, threshold=200, valid=True, save=False),
                      shape_detection=dict(threshold=200, save=False), intensity_detection=None)
-    source = block.Block(source=clearmap_io.as_source(_image()), slicing=ALL, valid_slicing=VALID_A_ONLY)
+    source = block.Block(source=dispatch.as_source(_image()), slicing=ALL, valid_slicing=VALID_A_ONLY)
 
     # As without subprocess (processes=0): the second block used to keep its halo cells
     for _ in range(2):
@@ -90,7 +90,7 @@ def test_wide_plateau_has_one_center_across_cropped_blocks(start, stop, with_sha
                      intensity_detection=None)
 
     def detect(crop, valid):
-        source = block.Block(source=clearmap_io.as_source(image), slicing=(crop, *ALL[1:]),
+        source = block.Block(source=dispatch.as_source(image), slicing=(crop, *ALL[1:]),
                              valid_slicing=(valid, *ALL[1:]))
         return Cells.detect_cells_block(source, parameter=parameter, n_threads=1)[['x', 'y', 'z']].values.tolist()
 

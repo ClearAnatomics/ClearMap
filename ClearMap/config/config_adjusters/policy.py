@@ -27,7 +27,8 @@ from ClearMap.config.config_adjusters.patch_ops import (_strip_template_like_key
                                                         _strip_template_like_keys_from_entry, merge_patches,
                                                         _raise_if_rename_map_collides, set_patch_at_path,
                                                         deep_merge, REPLACE, DELETE, _REPLACE)
-from ClearMap.config.config_adjusters.templates_resolver import get_current_resolver
+from ClearMap.config.config_adjusters.templates_resolver import ExperimentTemplatesResolver, get_current_resolver
+from ClearMap.config.defaults_provider import get_defaults_provider
 from ClearMap.config.config_adjusters.adjusters_api import Phase, Step, patch_adjuster, AdjusterKind
 from ClearMap.config.config_adjusters.policy_specs import (InstanceContainerSpec,
                                                            ContainerSpecRegistry, ContainerRole, ReconcileMode,
@@ -609,10 +610,37 @@ def update_unedited_registration_channels(view: ConfigView, ctx: AdjustmentConte
     return {'registration': changes} if changes else {}
 
 
+@patch_adjuster(step=Step.ADJUST, phase=Phase.PRE_VALIDATE, requires_sample_manager=True,
+                watched_keys=(('registration', 'channels'),), owned_keys=(('registration', 'channels'),),
+                kind=AdjusterKind.OTHER)
+def alignment_files_follow_a_partner_set_by_hand(view: ConfigView, ctx: AdjustmentContext) -> ConfigPatch:
+    """
+    A channel whose partner the user sets to or from the atlas takes the default files of the new partner, if it still
+    has those of the old one, as the partners which follow the defaults (update_unedited_registration_channels).
+    """
+    if view.get('registration') is None:
+        return {}
+    before = _registration_state_before_patch(ctx.view_before_patch, ctx.sample_manager.renamed_channels or {})
+    if before is None:
+        return {}
+    channels_before = before.config.get('channels', {})
+    changes = {}
+    for channel, channel_config in view['registration'].get('channels', {}).items():
+        if channel not in channels_before:  # Created by the patch, with the files of its partner
+            continue
+        align_with_before = channels_before[channel].get('align_with')
+        if channel_config.get('align_with') != align_with_before:
+            files = _alignment_files_for_the_new_partner({**channel_config, 'align_with': align_with_before},
+                                                         new_align_with=channel_config.get('align_with'))
+            if files:
+                changes[channel] = files
+    return {'registration': {'channels': changes}} if changes else {}
+
+
 def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with: str) -> dict:
     """
     The default files of a registration whose partner changes to or from the atlas, if it still has the default files
-    of its old partner (#P0027): the atlas needs the B-spline step, the others do not. Files set by hand stay.
+    of its old partner: the atlas needs the B-spline step, the others do not. Files set by hand stay.
     """
     was_aligned_with_atlas = channel_config['align_with'] == ATLAS
     is_aligned_with_atlas = new_align_with == ATLAS
@@ -624,6 +652,16 @@ def _alignment_files_for_the_new_partner(channel_config: dict, *, new_align_with
     if old_files != old_default_files:  # Set by hand
         return {}
     return resolver.registration_alignment_files(aligned_with_atlas=is_aligned_with_atlas)
+
+
+def default_registration_alignment_files(sample_manager, *, aligned_with_atlas: bool) -> Dict[str, Any]:
+    """
+    The default params_files and landmarks_weights of a channel aligned with the atlas, or of another channel, outside
+    a run of the adjusters (see ExperimentTemplatesResolver.registration_alignment_files)
+    """
+    resolver = ExperimentTemplatesResolver(get_defaults_provider(), sample_manager,
+                                           specs_registry=INSTANCE_SPECS_REGISTRY)
+    return resolver.registration_alignment_files(aligned_with_atlas=aligned_with_atlas)
 
 
 def _registration_state_before_patch(view_before_patch: Optional[ConfigView],

@@ -14,9 +14,12 @@ __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
 import numpy as np
 
-from PyQt5 import QtGui
-from PyQt5.QtCore import QRectF
+from qtpy import QtGui
+from qtpy.QtCore import QRectF
+from qtpy.QtWidgets import QApplication, QVBoxLayout, QWidget
 import pyqtgraph as pg
+
+from ClearMap.Utils.exceptions import ClearMapRuntimeError
 
 
 def screen_geometry(screen=None):
@@ -143,6 +146,42 @@ def link_dataviewers_cursors(dvs):
         pals = dvs.copy()
         pals.pop(i)
         dv.pals = pals
+
+
+def figures_as_widgets(figures):
+    """
+    Show matplotlib figures as Qt widgets, each with the navigation toolbar of matplotlib (zoom, pan, save).
+
+    Arguments
+    ---------
+    figures : iterable of matplotlib.figure.Figure
+        The figures.
+
+    Returns
+    -------
+    list of QWidget
+        One widget (canvas and toolbar) per figure, in the same order.
+
+    Raises
+    ------
+    ClearMapRuntimeError
+        If no QApplication exists: Qt aborts the process on a widget made without one.
+    """
+    # The caller owns the application, whatever its name, hence the check before any widget
+    if QApplication.instance() is None:
+        raise ClearMapRuntimeError('Qt figure widgets need a QApplication: create one first '
+                                   '(e.g. ClearMap.gui.gui_utils_base.ensure_qapp()) or use the matplotlib figures')
+    # Not at the top: the Qt backend of matplotlib chooses its binding when imported
+    from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
+    widgets = []
+    for figure in figures:
+        widget = QWidget()
+        layout = QVBoxLayout(widget)
+        canvas = FigureCanvasQTAgg(figure)
+        layout.addWidget(NavigationToolbar2QT(canvas, widget))
+        layout.addWidget(canvas)
+        widgets.append(widget)
+    return widgets
 
   
 ############################################################################################################

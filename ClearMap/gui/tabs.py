@@ -99,22 +99,20 @@ import functools
 import re
 import warnings
 
+from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 import numpy as np
 import pandas as pd
-from PyQt5.QtCore import QSignalBlocker
+from qtpy.QtCore import QSignalBlocker
 
 from ClearMap.Utils.tag_expression import Expression
 
-from PyQt5.QtWidgets import QApplication, QButtonGroup, QWidget, QDialog, QMessageBox
+from qtpy.QtWidgets import QApplication, QButtonGroup, QDialogButtonBox, QWidget
 import pyqtgraph as pg
 from natsort import natsorted
 
-# app = QApplication.instance()
-# if app is not None and app.applicationName() == 'ClearMap':
-#     from PyQt5.QtWebEngineWidgets import QWebEngineView
 from qdarkstyle import DarkPalette
 
 
@@ -148,7 +146,7 @@ from .widgets import (PatternDialog, DataFrameWidget, LandmarksSelectorDialog,
                       CheckableListWidget, FileDropListWidget, ensure_inline_histogram,
                       GraphFilterList, NProcessesWidget, BlockProcessingWidget)
 from .gui_utils_base import (format_long_nb, replace_widget, add_missing_combobox_items,
-                             populate_combobox, delete_widget)
+                             populate_combobox, delete_widget, DIALOG_ACCEPTED)
 from .gui_utils_images import np_to_qpixmap
 from .params import (VesselParams, SampleParameters, StitchingParams, CellMapParams, GroupAnalysisParams,
                      BatchProcessingParams, RegistrationParams, TractMapParams, ColocalizationParams,
@@ -171,6 +169,14 @@ from ClearMap.pipeline_orchestrators.stitching_orchestrator import STITCHABLE_TI
 from ClearMap.pipeline_orchestrators.tube_map import BinaryVesselProcessorSteps
 
 INSUFFICIENT_V_RAM_TITLE = 'Insufficient VRAM'
+
+
+class _BSplineStepAnswer(Enum):
+    """The answers to the question asked before aligning a channel with the atlas without a B-spline step"""
+    ADD_THE_STEP = 'Add the B-spline step'
+    PROCEED_ANYWAY = 'Proceed anyway'
+    CANCEL = 'Cancel'
+
 
 # The cell parameter of the histograms of the cell filters, from top to bottom, with the names (in cell_map_params.ui)
 # of the label and the controls of the filter it shows. The histogram goes above them.
@@ -327,7 +333,7 @@ class SampleInfoTab(ExperimentTab):
         dlg = PatternDialog(self.src_folder, self.params,
                             min_file_number=self.main_window.preference_editor.params.pattern_finder_min_n_files,
                             tile_extension=self.params.shared_sample_params.default_tile_extension)
-        if dlg.exec():
+        if dlg.exec() == DIALOG_ACCEPTED:
             specs = dlg.get_results()
             self._apply_pattern_specs(specs)
         self.detached = False
@@ -348,7 +354,7 @@ class SampleInfoTab(ExperimentTab):
         current = dict(self.sample_manager.workspace.resource_type_to_folder)
 
         dlg = ResourceTypeToFolderDialog(current, parent=self.main_window)
-        if dlg.exec_() != QDialog.Accepted:
+        if dlg.exec() != DIALOG_ACCEPTED:
             return  # user cancelled
 
         new_mapping, migrate = dlg.result()
@@ -959,6 +965,8 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
 
     def run_registration(self) -> None:
         """Run the actual registration between the sample and the reference atlas."""
+        if not self._b_spline_step_settled():
+            return
         # TODO: compute n_steps (part of processor; n_channels * n_steps_per_channel)
         self.worker.reset_stopped()
         self.main_window.make_progress_dialog('Registering', n_steps=4,
@@ -994,6 +1002,28 @@ class RegistrationTab(PreProcessingTab['RegistrationProcessor']):
         self.main_window.wrap_in_thread(self.worker.align)  # FIXME: why not wrap_step
         self.main_window.progress_watcher.finish()
         self.main_window.print_status_msg('Registered')  # The plotable channels follow RegistrationStatusChanged
+
+    def _b_spline_step_settled(self) -> bool:
+        """
+        Ask about the channels aligned with the atlas without a B-spline step, if any: add the step to their files,
+        align them anyway, or cancel the registration. True to register.
+        """
+        channels_missing_b_spline = self.worker.channels_aligned_with_the_atlas_without_a_b_spline_step()
+        if not channels_missing_b_spline:
+            return True
+        answers = list(_BSplineStepAnswer)  # In the order of the buttons
+        answer_index = option_dialog('Alignment with the atlas without a B-spline step',
+                                     f'{", ".join(channels_missing_b_spline)}: aligned with the atlas by an affine transform only, too '
+                                     f'coarse for the annotation of the brain regions. Do you want to:',
+                                     [answer.value for answer in answers], parent=self.main_window)
+        if answer_index is None:  # The dialog was closed
+            return False
+        answer = answers[answer_index]
+        if answer is _BSplineStepAnswer.ADD_THE_STEP:
+            channels_patch = {channel: self.worker.alignment_files_extended_with_the_b_spline_step(channel)
+                              for channel in channels_missing_b_spline}
+            self.main_window.experiment_controller.apply_ui_patch({'registration': {'channels': channels_patch}})
+        return answer is not _BSplineStepAnswer.CANCEL
 
     def _update_plotable_channels(self, event=None) -> None:
         if not self.worker.setup_complete:  # The channels to plot must be in the workspace
@@ -1160,7 +1190,7 @@ class CellCounterTab(PostProcessingTab["CellDetector"]):
 
     def voxelize(self, channel: str) -> None:
         """Creates the cell density plot"""
-        if self.sample_manager.get('cells', channel=channel, postfix='filtered').exists():
+        if self.sample_manager.get('cells', channel=channel, asset_sub_type='filtered').exists():
             worker = self.get_worker(channel)
             self.wrap_step('Voxelization', worker.voxelize,
                            step_kw_args={'weights_column': self.params[channel].voxelization_weights},
@@ -1607,7 +1637,7 @@ class VasculatureTab(PostProcessingTab['BinaryVesselProcessor']):
             functools.partial(self.plot_binarization_results, plot_side_by_side=False))
 
         # ######################################## GRAPH ##############################
-        self.ui.buildGraphSelectAllCheckBox.stateChanged.connect(self.__select_all_graph_steps)
+        self.ui.buildGraphSelectAllCheckBox.toggled.connect(self.__select_all_graph_steps)
         self.ui.buildGraphPushButton.clicked.connect(self.build_graph)
         self.ui.unloadGraphsPushButton.clicked.connect(self.unload_temporary_graphs)
 
@@ -1615,7 +1645,8 @@ class VasculatureTab(PostProcessingTab['BinaryVesselProcessor']):
 
         # ######################################## DISPLAY ##############################
         # slicer
-        self.ui.graphSlicerButtonBox.connectOpen(self.plot_graph_type_processing_chunk_slicer)
+        self.ui.graphSlicerButtonBox.button(QDialogButtonBox.Open).clicked.connect(
+            self.plot_graph_type_processing_chunk_slicer)
 
         self.ui.plotGraphPickRegionPushButton.clicked.connect(self.pick_region)
         self.ui.plotGraphChunkPushButton.clicked.connect(self.display_graph_chunk_from_cfg)
@@ -1812,7 +1843,7 @@ class VasculatureTab(PostProcessingTab['BinaryVesselProcessor']):
                 return
             except ClearMapVRamException as err:
                 self.main_window.print_warning_msg(str(err))
-                if abort_retry_popup(INSUFFICIENT_V_RAM_TITLE, str(err)) != QMessageBox.Retry:
+                if not abort_retry_popup(INSUFFICIENT_V_RAM_TITLE, str(err)):
                     raise
 
     def combine(self) -> None:
@@ -1837,11 +1868,11 @@ class VasculatureTab(PostProcessingTab['BinaryVesselProcessor']):
 
     # ###########################  GRAPH  #############################
 
-    def __select_all_graph_steps(self, state) -> None:
+    def __select_all_graph_steps(self, checked: bool) -> None:
         for chk_bx in (self.ui.buildGraphSkeletonizeCheckBox, self.ui.buildGraphBuildCheckBox,
                        self.ui.buildGraphCleanCheckBox, self.ui.buildGraphReduceCheckBox,
                        self.ui.buildGraphTransformCheckBox, self.ui.buildGraphRegisterCheckBox):
-            chk_bx.setCheckState(state)  # TODO: check that not tristate
+            chk_bx.setChecked(checked)
 
     def run_all(self) -> None:
         """Run the complete vasculature pipeline."""

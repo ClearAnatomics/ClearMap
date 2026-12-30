@@ -15,8 +15,7 @@ __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
 import numpy as np
 
-import scipy.ndimage.measurements as ndm
-import scipy.ndimage.filters as ndf
+from scipy import ndimage
 
 import skimage.morphology
 
@@ -76,7 +75,7 @@ def local_max(source, shape=5):
     if not isinstance(shape, tuple):
         shape = (shape,) * source.ndim
 
-    return ndf.maximum_filter(source, size=shape) == source
+    return ndimage.maximum_filter(source, size=shape) == source
 
 
 def local_max_of_peaks(source, shape=5):
@@ -109,7 +108,7 @@ def local_max_of_peaks(source, shape=5):
         shape = (shape,) * source.ndim
 
     tops = np.where(peaks, source, -np.inf)
-    return peaks & (ndf.maximum_filter(tops, size=shape) == tops)
+    return peaks & (ndimage.maximum_filter(tops, size=shape) == tops)
 
 
 def extended_max(source, h_max=0):
@@ -233,12 +232,12 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
     if label is None:
         # Full connectivity, as for the maxima without h_max in Cells.detect_cells_block:
         # with face connectivity only, a flattened maximum touching itself diagonally got several centers
-        label, n_label = ndm.label(maxima, structure=np.ones((3,) * np.ndim(maxima), dtype=bool))
+        label, n_label = ndimage.label(maxima, structure=np.ones((3,) * np.ndim(maxima), dtype=bool))
     else:
         n_label = label.max()
 
     if n_label > 0:
-        centers = np.array(ndm.center_of_mass(source, label, index=np.arange(1, n_label + 1)))  # Labels 1 to n
+        centers = np.array(ndimage.center_of_mass(source, label, index=np.arange(1, n_label + 1)))  # Labels 1 to n
     else:
         centers = np.zeros((0, source.ndim))
 

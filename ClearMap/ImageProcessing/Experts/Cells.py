@@ -26,10 +26,8 @@ import numpy as np
 
 import cv2
 import pandas as pd
-import scipy.ndimage.filters as ndf
 import scipy.ndimage as ndi
 
-import ClearMap.IO.IO as clearmap_io
 
 from ClearMap.ParallelProcessing.Block import Block
 import ClearMap.ParallelProcessing.BlockProcessing as bp
@@ -338,7 +336,7 @@ def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detect
     n_processes = sanitize_n_processes(processing_parameter.get('processes'))
     n_threads = max(1, int(available_cpu_count() / n_processes))  # Number of threads so that * n_processes, fills CPUs
 
-    sink_location = clearmap_io.location(sink) if sink is not None else None
+    sink_location = source_geometry.location(sink) if sink is not None else None
     sink_path = Path(sink_location) if sink_location is not None else None
     result_directory = Path(tempfile.mkdtemp(prefix='cells_blocks_',
                                              dir=sink_path.parent if sink_path is not None else None))
@@ -676,7 +674,7 @@ def dog_filter(source, shape, sigma=None, sigma2=None):
     if shape is not None:
         fdog = fk.filter_kernel(ftype='dog', shape=shape, sigma=sigma, sigma2=sigma2)
         fdog = fdog.astype('float32')
-        filtered = ndf.correlate(source, fdog)
+        filtered = ndi.correlate(source, fdog)
         filtered[filtered < 0] = 0
         return filtered
     else:

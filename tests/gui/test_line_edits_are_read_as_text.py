@@ -2,26 +2,57 @@
 A line edit is read as the text typed in it, an empty field as the empty string. A field which holds something else
 (the list of the tile extensions) reads its text with the casts of its ParamLink.
 """
-import os
 from types import SimpleNamespace
 
 import pytest
-from PyQt5.QtWidgets import QApplication
 
 from ClearMap.gui import params_interfaces
 from ClearMap.gui.params import SharedSampleParams
 from ClearMap.gui.params_interfaces import QCheckBox, QLabel, QLineEdit
 
 
-@pytest.fixture(scope='session')
-def qt_application():
-    """PyQt refuses any Qt call (a signal, objectName) on a widget made without a QApplication"""
-    os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')  # No display needed
-    return QApplication.instance() or QApplication([])
+class FakeSignal:
+    """A signal which keeps its slots: these widgets are never built by Qt (no QApplication), so the signals of the Qt
+    class they stand for cannot be used"""
+    def __init__(self):
+        self.slots = []
+
+    def connect(self, slot):
+        self.slots.append(slot)
+
+    def disconnect(self, slot=None):
+        self.slots = [] if slot is None else [kept for kept in self.slots if kept != slot]
 
 
-class FakeTextWidget:
-    """The text of a line edit or a label, kept here: the real getters and setters of the widget registry apply to it"""
+def fake_signal(name):
+    """A property which gives each widget its own signal. It comes before the signal of the Qt class in the MRO, which
+    raises 'super-class __init__() was never called' with a real Qt"""
+    def get_signal(widget):
+        return widget.__dict__.setdefault(f'_signal_{name}', FakeSignal())
+    return property(get_signal)
+
+
+class FakeQtWidget:
+    """What the parameter code asks any widget: the real Qt methods raise on a widget which Qt did not build"""
+    def objectName(self):
+        return ''
+
+    def parentWidget(self):
+        return None
+
+    def blockSignals(self, blocked):
+        """Return whether the signals were blocked before, like QObject.blockSignals"""
+        previously_blocked = self.__dict__.get('_signals_blocked', False)
+        self.__dict__['_signals_blocked'] = blocked
+        return previously_blocked
+
+
+class FakeTextWidget(FakeQtWidget):
+    """The text of a line edit or a label of the sandbox (no Qt): the real getters and setters of the widget registry
+    apply to it"""
+    editingFinished = fake_signal('editingFinished')
+    textChanged = fake_signal('textChanged')
+
     def __init__(self, text=''):
         self._text = text
 
@@ -31,28 +62,19 @@ class FakeTextWidget:
     def setText(self, text):
         self._text = text
 
-    def objectName(self):
-        return ''
-
-    def parentWidget(self):
-        return None
-
 
 class FakeLineEdit(FakeTextWidget, QLineEdit):
-    def __init__(self, text=''):
-        QLineEdit.__init__(self)  # Without it, PyQt refuses its signals and its other Qt methods
-        FakeTextWidget.__init__(self, text)
+    pass
 
 
 class FakeLabel(FakeTextWidget, QLabel):
-    def __init__(self, text=''):
-        QLabel.__init__(self)  # As for FakeLineEdit
-        FakeTextWidget.__init__(self, text)
+    pass
 
 
-class FakeCheckBox(QCheckBox):
+class FakeCheckBox(FakeQtWidget, QCheckBox):
+    stateChanged = fake_signal('stateChanged')
+
     def __init__(self):
-        super().__init__()  # As for FakeLineEdit
         self._checked = False
 
     def isChecked(self):
@@ -61,15 +83,9 @@ class FakeCheckBox(QCheckBox):
     def setChecked(self, checked):
         self._checked = checked
 
-    def objectName(self):
-        return ''
-
-    def parentWidget(self):
-        return None
-
 
 @pytest.fixture
-def sample_params(monkeypatch, qt_application):
+def sample_params(monkeypatch):
     monkeypatch.setattr(params_interfaces, '_is_alive', lambda widget: widget is not None)
     tab = SimpleNamespace(sampleIdTxt=FakeLineEdit(), useIdAsPrefixCheckBox=FakeCheckBox(),
                           defaultTileExtensionLineEdit=FakeLineEdit(), srcFolderTxt=FakeLabel())

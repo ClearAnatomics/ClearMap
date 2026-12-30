@@ -140,7 +140,7 @@ def test_a_channel_set_by_hand_is_left_alone():
                                                       data_types_after=after, reference_after='auto') == {}
 
 
-def test_a_channel_which_is_new_or_gone_is_not_followed():
+def test_a_new_channel_set_otherwise_than_it_was_created_or_a_gone_channel_is_not_followed():
     channels = {'new': {'align_with': None, 'moving_channel': 'other'}}
     after = {'new': 'nuclei', 'auto': 'autofluorescence'}
 
@@ -150,6 +150,20 @@ def test_a_channel_which_is_new_or_gone_is_not_followed():
                                                   reference_before=REFERENCE_UNDECIDED,
                                                   data_types_after={'auto': 'autofluorescence'},
                                                   reference_after='auto') == {}
+
+
+def test_channels_created_by_the_change_which_sets_the_reference_follow_it():
+    """The pattern wizard creates the channels with their data types in one patch, before the reference moves"""
+    created_undecided = {'align_with': REFERENCE_UNDECIDED, 'moving_channel': 'other'}
+    channels = {'auto': dict(created_undecided), 'fos': dict(created_undecided)}
+
+    changes = new_defaults_of_unedited_registrations(channels, data_types_before={},
+                                                     reference_before=REFERENCE_UNDECIDED,
+                                                     data_types_after={'auto': 'autofluorescence', 'fos': 'nuclei'},
+                                                     reference_after='auto')
+
+    assert changes == {'auto': {'align_with': 'atlas', 'moving_channel': 'other'},
+                       'fos': {'align_with': 'auto', 'moving_channel': 'other'}}
 
 
 def test_nothing_changes_when_the_defaults_do_not():
