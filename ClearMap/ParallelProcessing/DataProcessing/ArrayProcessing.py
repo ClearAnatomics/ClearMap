@@ -97,12 +97,13 @@ def apply_lut(source, lut, sink=None, blocks=None, processes=None, verbose=False
     """
     processes, timer, blocks = initialize_processing(processes=processes, function='apply_lut', verbose=verbose, blocks=blocks, return_blocks=True)
 
-    source, source_buffer = initialize_source(source, as_1d=True)
+    source, source_buffer, source_order = initialize_source(source, as_1d=True, return_order=True)
     lut, lut_buffer = initialize_source(lut)
     ac.check_dtype(source_buffer, SOURCE_INT_DTYPES, name='source')
     ac.check_dtype(lut_buffer, SINK_DTYPES, name='lut')
 
-    sink, sink_buffer = initialize_sink(sink=sink, source=source, as_1d=True, dtype=lut.dtype)
+    # The order of the flat source: that of the source is None if it is not contiguous
+    sink, sink_buffer = initialize_sink(sink=sink, source=source, order=source_order, as_1d=True, dtype=lut.dtype)
     _check_lut_sink(sink_buffer, lut_buffer, source_buffer.shape)
 
     code.apply_lut(source_buffer, sink_buffer, lut_buffer, blocks=blocks, processes=processes)
@@ -451,12 +452,12 @@ def write(sink, source, slicing=None, overwrite=True, blocks=None, processes=Non
           raise ValueError('Sink file %s exists but does not match source!')
       sink_shape = source.shape
       sink_dtype = source.dtype
-      sink_order = source.order
+      sink_order = source_order
       sink = None
     else:
       sink_shape = None
       sink_dtype = None
-      sink_order = None
+      sink_order = source_order
       mode = None
 
     sink = initialize_sink(sink=sink, location=location, shape=sink_shape, dtype=sink_dtype, order=sink_order, 
@@ -628,6 +629,9 @@ def initialize_source(source, return_buffer=True, as_1d=False,
     The source to initialize.
   return_buffer : bool
     If True, return a buffer compatible with cython memory views.
+  as_1d : bool
+    If True, return a flat buffer. The strides and the order are then those of this buffer: a source which is not
+    contiguous (a slice of a larger array) is copied to a contiguous one. Contiguous sources are not copied.
   return_shape : bool
     If True, also return shape of the source.
   return_strides : bool
@@ -664,6 +668,12 @@ def initialize_source(source, return_buffer=True, as_1d=False,
       source_buffer = source_buffer.view('uint8')
 
     if as_1d:
+      if not source_buffer.flags.forc:  # reshape would copy too, but the strides would remain those of the larger array
+        source_buffer = np.ascontiguousarray(source_buffer)
+        if return_strides:
+          strides = np.array(source_buffer.strides, dtype=np.intp) // source_buffer.itemsize
+      if return_order:
+        order = 'F' if source_buffer.flags.fnc else 'C'
       source_buffer = source_buffer.reshape(-1, order='A')
 
   result = (source,)
@@ -704,6 +714,9 @@ def initialize_sink(sink=None, shape=None, dtype=None, order=None, memory=None, 
     Optional source to infer sink specifications from.
   return_buffer : bool
     If True, return also a buffer compatible with cython memory views.
+  as_1d : bool
+    If True, return the buffer as a 1d array. Raises a ValueError if the sink is not contiguous and the buffer would
+    be a copy (the results would be lost) or would not match the strides (they would be written to the wrong place).
   return_shape : bool
     If True, also return shape of the sink.
   return_strides : bool
@@ -731,7 +744,8 @@ def initialize_sink(sink=None, shape=None, dtype=None, order=None, memory=None, 
 
     if as_1d:
         flat = buffer.reshape(-1, order = 'A')
-        if buffer.size > 0 and not np.shares_memory(flat, buffer):  # the results would be written to a copy
+        # Every other element (sink[::2]) is flattened without a copy, but the strides are not those of the flat buffer
+        if not buffer.flags.forc and (return_strides or not np.shares_memory(flat, buffer)):
             raise ValueError(f'The sink of shape {buffer.shape!r} is not contiguous and cannot be processed as a 1d array!')
         buffer = flat
 

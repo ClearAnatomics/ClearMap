@@ -114,6 +114,14 @@ def test_initialize_sink_refuses_non_contiguous_1d():
         ap.initialize_sink(sink=base[:, :3], as_1d=True)  # rows of 3 out of 6: no uniform flat stride
 
 
+def test_initialize_sink_refuses_strides_that_do_not_match_the_flat_buffer():
+    every_other = np.zeros((4, 6), dtype=np.uint16)[:, ::2]  # flattened without a copy, with a flat stride of 2
+    _, buffer = ap.initialize_sink(sink=every_other, as_1d=True)
+    assert np.shares_memory(buffer, every_other)
+    with pytest.raises(ValueError, match='contiguous'):
+        ap.initialize_sink(sink=every_other, as_1d=True, return_strides=True)
+
+
 def test_initialize_source_shape_strides_are_intp():
     _, _, shape, strides = ap.initialize_source(np.zeros((2, 3), dtype=np.uint8), return_shape=True, return_strides=True)
     assert shape.dtype == np.intp and strides.dtype == np.intp
