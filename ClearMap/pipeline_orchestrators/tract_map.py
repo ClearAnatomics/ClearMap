@@ -17,7 +17,7 @@ from ClearMap.IO.source.backends.mmp_backend import MMPSource
 from ClearMap.IO.workspace2 import Workspace2
 
 from ClearMap.Utils.exceptions import MissingRequirementException
-from ClearMap.Utils.utilities import sanitize_n_processes
+from ClearMap.Utils.utilities import sanitize_n_processes, worker_pool_context
 
 from ClearMap.config.config_coordinator import ConfigCoordinator
 
@@ -323,7 +323,7 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
                                  dtype='int64', shape=(coordinates_transformed.shape[0], 1),
                                  return_buffer=False)
 
-        with AnnotationManager() as manager:
+        with AnnotationManager(ctx=worker_pool_context()) as manager:
             annotator = manager.Annotation(self.registration_processor.annotator_of(self.channel))
             labeling_fn = functools.partial(label_points_wrapper, annotator)
             labeling_fn.__name__ = 'label_points'  # for block_processing prints
@@ -447,7 +447,6 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         return [dv]
 
     def plot_tracts_3d_scatter_w_atlas_colors(self, raw=False, coordinates_from_debug=False, plot_onto_debug=False, parent=None):
-        import pyqtgraph as pg
         from matplotlib.colors import to_hex
         from ClearMap.Visualization.Qt.widgets import Scatter3D
         from ClearMap.Visualization.Qt import Plot3d as q_plot_3d
@@ -479,11 +478,6 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         dv = q_plot_3d.plot(asset_path, title=f'{asset_properties["asset_type"].title()} and tracts coordinates',
                            arrange=False, lut='white', parent=parent)[0]
 
-        scatter = pg.ScatterPlotItem()
-
-        dv.view.addItem(scatter)
-        dv.scatter = scatter
-
         df = pd.read_feather(df_path)
 
         if raw:
@@ -505,8 +499,8 @@ class TractMapProcessor(ChannelPipelineOrchestrator):
         color_map = {id_: annotator.convert_label(id_, key='id', value='color_hex_triplet') for id_ in unique_ids}
         color_map[0] = np.array(to_hex((1, 0, 0)))  # default to red
         df['color'] = df['id'].map(color_map)
-        dv.scatter_coords = Scatter3D(coordinates, colors=df['color'].to_list(),
-                                      hemispheres=hemispheres, z_radius=0)  # plotting adjacent is too slow for tracts
+        dv.overlay_scatter(Scatter3D(coordinates, colors=df['color'].to_list(),
+                                     hemispheres=hemispheres, z_radius=0))  # plotting adjacent is too slow for tracts
         dv.refresh()
         return [dv]
 

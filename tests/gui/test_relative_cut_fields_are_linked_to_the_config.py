@@ -11,9 +11,6 @@ from test_channel_page_writes_no_config import CHANNEL_NAME, _collection, patche
 
 from ClearMap.gui.params import CellMapParams
 
-UI_FILE = os.path.join(os.path.dirname(__file__), '..', '..', 'ClearMap', 'gui', 'creator', 'cell_map_params.ui')
-
-
 def _links(patches):  # noqa: F811
     collection = _collection(CellMapParams, patches, sample_params=None)
     collection.add_channel(CHANNEL_NAME)
@@ -38,16 +35,17 @@ def test_a_scalar_sigma_shows_on_every_axis(patches):  # noqa: F811
 
 @pytest.fixture(scope='module')
 def page():
-    pytest.importorskip('PyQt5')
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-    from PyQt5 import uic
-    from PyQt5.QtWidgets import QApplication, QFrame, QWidget
-    from ClearMap.gui.widget_monkeypatch_callbacks import ensure_compound_box_patched
+    try:
+        import ClearMap.gui  # noqa: F401  Chooses the Qt binding (gui/qt_binding) before qtpy is imported
+        from qtpy.QtWidgets import QApplication, QWidget
+    except Exception as error:  # No Qt binding installed
+        pytest.skip(f'No Qt: {error!r}')
+    from ClearMap.gui.gui_utils_base import load_ui_into
 
     app = QApplication.instance() or QApplication([])  # noqa: F841  (kept alive for the widgets)
-    widget = uic.loadUi(UI_FILE, QWidget())
-    for frame in widget.findChildren(QFrame):
-        ensure_compound_box_patched(frame)
+    widget = QWidget()
+    load_ui_into(widget, 'cell_map_params')  # The compound boxes are NumberListBox, promoted in the designer file
     return widget
 
 

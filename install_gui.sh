@@ -73,22 +73,6 @@ if [ ! -f "$ENV_FILE_PATH" ]; then
 fi
 
 
-# Get the current commit number and save it to a file
-if git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
-    COMMIT_NUMBER=$(git rev-parse HEAD)
-    if [ -d "ClearMap/config/" ]; then
-        echo "commit_hash = \"$COMMIT_NUMBER\"" > ClearMap/config/commit_info.py
-        echo "commit_date = \"$(git log -1 --format=%cd)\"" >> ClearMap/config/commit_info.py
-        echo "branch = \"$(git rev-parse --abbrev-ref HEAD)\"" >> ClearMap/config/commit_info.py
-        green "Commit number saved to commit_info.py"
-    else
-        red "Directory ClearMap/config/ does not exist. Skipping commit number save.
-             for reference, the commit number is $COMMIT_NUMBER"
-    fi
-else
-    yellow "Not a git repository. Skipping commit number save."
-fi
-
 ########################################################################################################################
 
 green "Using env file $ENV_FILE_PATH"
@@ -367,7 +351,7 @@ Type=Application
 Name=ClearMap
 Comment=The ClearMap Pipeline GUI
 Icon=$clearmap_install_path/ClearMap/gui/icons/logo_cyber.png
-Exec=$clearmap_install_path/start_gui.sh $clearmap_install_path
+Exec=$clearmap_install_path/start_gui.sh $clearmap_install_path $ENV_NAME
 Actions=
 Categories=Biology;Education;X-XFCE;X-Xfce-Toplevel;
 StartupNotify=true"

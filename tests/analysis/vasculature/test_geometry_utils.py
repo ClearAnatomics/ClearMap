@@ -10,13 +10,13 @@ def vectors_1():
 
 @pytest.fixture
 def vectors_2():
-    # In degrees, compared to vectors_1, this would be [0, 90, 180, 270, nan]
+    # Compared to vectors_1, the angles between the directions are [0, 45, 0, 90, nan] degrees (opposite vectors: 0)
     return np.array([[1, 0, 0], [1, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 0]])
 
 
 @pytest.mark.parametrize("in_degrees, expected", [
     (True, [0, 45, 0, 90, np.nan]),
-    (False, [0, np.pi/4, np.pi, 3*np.pi/2, np.nan])
+    (False, [0, np.pi/4, 0, np.pi/2, np.nan])
 ])
 def test_angle_between_vectors(vectors_1, vectors_2, in_degrees, expected):
     expected = np.array(expected)
@@ -29,7 +29,8 @@ def test_angle_between_vectors(vectors_1, vectors_2, in_degrees, expected):
 
 
 @pytest.mark.parametrize("X, p, expected", [
-    (np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9]]), np.array([0, 0, 1, 0]), np.array([3, 6, 9])),
+    # 4 points given as columns (f_min takes one coordinate per row), their distances to the plane z = 0
+    (np.array([[1, 2, 3], [4, 5, 6], [7, 8, 9], [1, 1, -2]]).T, np.array([0, 0, 1, 0]), np.array([3, 6, 9, -2])),
 ])
 def test_f_min(X, p, expected):
     result = f_min(X, p)

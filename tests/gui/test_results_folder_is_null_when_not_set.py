@@ -6,14 +6,12 @@ import pytest
 from ClearMap.gui import params, params_interfaces
 from ClearMap.gui.params import BatchProcessingParams
 from ClearMap.gui.widgets import GroupsWidgetAdapter
-from tests.gui.test_line_edits_are_read_as_text import FakeCheckBox, FakeLineEdit
-from tests.gui.test_line_edits_are_read_as_text import qt_application  # noqa: F401 (fixture)
+from tests.gui.test_line_edits_are_read_as_text import FakeCheckBox, FakeLineEdit, FakeQtWidget
 
 
-class FakeGroupsAdapter(GroupsWidgetAdapter):
+class FakeGroupsAdapter(FakeQtWidget, GroupsWidgetAdapter):
     """The groups of the tab, without their Qt pages (the registry knows it as a GroupsWidgetAdapter)"""
     def __init__(self, **_):
-        super(GroupsWidgetAdapter, self).__init__()  # The QWidget only: the adapter's own __init__ builds the pages
         self.groups = {}
 
     def get_value(self):
@@ -35,7 +33,7 @@ class FakeBus:
 
 
 @pytest.fixture
-def batch_params(monkeypatch, qt_application):
+def batch_params(monkeypatch):
     monkeypatch.setattr(params_interfaces, '_is_alive', lambda widget: widget is not None)
     monkeypatch.setattr(params, 'GroupsWidgetAdapter', FakeGroupsAdapter)
     tab = SimpleNamespace(sampleFoldersToolBox=object(), sampleFoldersPageLayout=None, addGroupPushButton=None,

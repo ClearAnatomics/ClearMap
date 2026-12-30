@@ -5,11 +5,11 @@ from abc import ABC, abstractmethod
 from contextlib import ExitStack, contextmanager
 from typing import List, Any, Callable, Mapping, Optional, Dict, Type, Tuple, Sequence, Union
 
-from PyQt5.QtCore import QEvent, QObject
+from qtpy.QtCore import QEvent, QObject
 from packaging.version import Version
 
-from PyQt5 import sip
-from PyQt5.QtWidgets import (QCheckBox, QLabel, QLineEdit, QSpinBox, QFrame,
+from qtpy.compat import isalive
+from qtpy.QtWidgets import (QCheckBox, QLabel, QLineEdit, QSpinBox, QFrame,
                              QComboBox, QPlainTextEdit, QTextEdit, QGroupBox,
                              QWidget, QListWidget, QDoubleSpinBox)
 
@@ -24,7 +24,6 @@ from ClearMap.gui.exception_handler import handle_exception
 from ClearMap.gui.gui_utils_base import disconnect_widget_signal
 from ClearMap.gui.pipeline_model import LinearPipeline, PipelineStep, BINARIZATION_STEPS
 from ClearMap.gui.pipeline_widgets import LinearPipelineWidget
-from ClearMap.gui.widget_monkeypatch_callbacks import _get_sorted_spin_boxes, ensure_compound_box_patched
 from ClearMap.gui.widgets import (ExtendableTabWidget, FileDropListWidget, channel_page_id_of, LandmarksWeightsPanel, GroupsWidgetAdapter,
                                   NProcessesWidget)
 
@@ -45,10 +44,10 @@ def _is_alive(widget):
     if widget is None:
         return False
     try:
-        if sip.isdeleted(widget):
+        if not isalive(widget):
             return False
     except Exception:
-        # Not a sip-wrapped object (e.g. mock in tests).
+        # Not a wrapped Qt object (e.g. mock in tests).
         # Can't determine deletion state; assume alive.
         return True
     if widget.property('_cm_replaced'):
@@ -115,8 +114,6 @@ class ParamLink:
                  present_if: Optional[Callable[[dict], bool]] = None,
                  disabled_value: Any =None, ui_sentinel: Any =None, enforce_sentinel_min=False,
                  section_level: bool = False):
-        if isinstance(widget, QFrame):
-            ensure_compound_box_patched(widget)
         if keys is None:
             connect = False
         self.keys: List[str] = keys
@@ -275,13 +272,10 @@ def param_handler(func):
 def frame_getter(widget: QFrame):
     """
     For compound objects wrapped in a frame like
-    singlets, doublets and triplets, with or without a checkbox
-    or for text edits with an enable checkbox
+    singlets, doublets and triplets (NumberListBox), with or without a checkbox
     """
     if hasattr(widget, 'getValue'):   # singlets, doublets and triplets
         return widget.getValue()
-    elif hasattr(widget, 'text') and callable(widget.text): # TextEdit with checkbox
-        return widget.text()
     else:
         raise ValueError(f'Unrecognised frame with name "{widget.objectName()}"')
 
@@ -289,13 +283,10 @@ def frame_getter(widget: QFrame):
 def frame_setter(widget: QFrame, value):
     """
     For compound objects wrapped in a frame like
-    singlets, doublets and triplets, with or without a checkbox
-    or for text edits with an enable checkbox
+    singlets, doublets and triplets (NumberListBox), with or without a checkbox
     """
     if hasattr(widget, 'setValue'):  # singlets, doublets and triplets
         widget.setValue(value)
-    elif hasattr(widget, 'setText') and callable(widget.setText):  # TextEdit with checkbox
-        widget.setText(value)
     else:
         raise ValueError(f'Unrecognised frame with name "{widget.objectName()}"')
 
@@ -304,8 +295,6 @@ def connect_frame(widget, callback):
     name = widget.objectName()
     if hasattr(widget, 'valueChangedConnect'):  # singlets, doublets and triplets
         widget.valueChangedConnect(lambda *_: callback())
-    elif hasattr(widget, 'textChangedConnect'):  # WARNING: plainTextEdit.textChanged is argument less
-        widget.textChangedConnect(lambda *_: callback())
     else:
         raise ValueError(f'Unrecognised frame with "{name=}"')
 
@@ -411,7 +400,11 @@ class VectorLink(ParamLink):
         ui_sentinel: Union[int, float]
             The sentinel value to use for None or 'auto'.
         """
-        ensure_compound_box_patched(widget)
+        if not hasattr(widget, 'spinBoxes'):  # Not a NumberListBox (e.g. a QFrame which was not promoted)
+            raise ClearMapValueError(f'{widget.objectName()} must be a NumberListBox (a QFrame promoted to '
+                                     f'ClearMap.gui.compound_boxes.NumberListBox in the designer file), '
+                                     f'got {type(widget).__name__}', value=type(widget).__name__,
+                                     expected='NumberListBox')
         self.keys = list(keys)
         self.widget = widget
         if disabled_value not in (None, "auto"):
@@ -479,7 +472,7 @@ class VectorLink(ParamLink):
         if not checked:
             return
         # Only populate defaults if all spinboxes are still at sentinel
-        spins = _get_sorted_spin_boxes(self.widget)  # WARNING: private dependency on monkeypatch
+        spins = self.widget.spinBoxes()
         if not all(s.value() == s.minimum() for s in spins):
             return  # user had real values, preserve them
 
@@ -544,45 +537,6 @@ class VectorLink(ParamLink):
             else:
                 out.append(self.dtype(x))
         return out[0] if (self.n_numbers == 1 and self.collapse_singular) else out
-
-
-def optional_text_link(keys: Sequence[str], widget: QFrame,
-                       disabled_value: Optional[Union[str, None]] = None) -> ParamLink:
-    """
-    Create a ParamLink for an optional text field.
-    This is a QFrame widgets that contain a text editable (QLineEdit or QPlainTextEdit)
-    and an enable/disable checkbox.
-
-    Parameters
-    ----------
-    keys: List[str]
-        The keys for the config
-    widget: QFrame
-        The QFrame widget containing the text edit and checkbox
-    disabled_value: Optional[Union[str, None]]
-        The value to be used when the widget is disabled.
-        If None, the config value will be None when disabled.
-        If "auto", the config value will be "auto" when disabled.
-        Default is None.
-
-    Returns
-    -------
-    ParamLink
-        The ParamLink object to be used in the params_dict
-    """
-    def cast_to_ui(cfg_val: Any):
-        if (disabled_value is None and cfg_val is None) or (disabled_value == "auto" and cfg_val == "auto"):
-            return None
-        return "" if cfg_val is None else str(cfg_val)
-
-    def cast_from_ui(ui_val: Any):
-        if ui_val is None:
-            return disabled_value
-        return None if ui_val == "" else str(ui_val)
-
-    return ParamLink(keys=list(keys), widget=widget, cast_to_ui=cast_to_ui, cast_from_ui=cast_from_ui,
-                     connect=lambda w, cb: w.textChangedConnect(cb))
-
 
 
 def combobox_getter(widget: QComboBox):

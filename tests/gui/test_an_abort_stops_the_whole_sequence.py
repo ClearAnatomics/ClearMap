@@ -177,6 +177,9 @@ class FakeRegistrationTab:
     def setup_atlas(self):
         pass
 
+    def _b_spline_step_settled(self):  # No channel aligned with the atlas without a B-spline step
+        return True
+
 
 def test_aborting_the_resampling_of_a_channel_stops_the_registration():
     tab = FakeRegistrationTab(abort_at='resample arteries')

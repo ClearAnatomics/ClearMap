@@ -148,7 +148,7 @@
                </widget>
               </item>
               <item row="1" column="1">
-               <widget class="QFrame" name="hMaxSinglet">
+               <widget class="NumberListBox" name="hMaxSinglet">
                 <property name="frameShape">
                  <enum>QFrame::StyledPanel</enum>
                 </property>
@@ -219,7 +219,7 @@
                </widget>
               </item>
               <item row="1" column="1">
-               <widget class="QFrame" name="relativeCutSinglet">
+               <widget class="NumberListBox" name="relativeCutSinglet">
                 <property name="toolTip">
                  <string>Trim each cell to the pixels at or above this fraction of its own brightness, so cell size no longer grows with brightness. 0.5 finds the edge of a blurred nucleus. Untick to use the threshold only. The threshold still decides which maxima become cells.</string>
                 </property>
@@ -276,7 +276,7 @@
                </widget>
               </item>
               <item row="2" column="1">
-               <widget class="QFrame" name="relativeCutSigmaTriplet">
+               <widget class="NumberListBox" name="relativeCutSigmaTriplet">
                 <property name="toolTip">
                  <string>Smoothing (Gaussian sigma per axis, in pixels) of the image each cell's brightness is read from, so a single bright pixel does not set the cut. About 1 µm: 0.5, 0.5, 0.2 at 2 x 2 x 5 µm voxels. Untick to read the brightness at the seed pixel. Used only with the relative cut.</string>
                 </property>
@@ -410,7 +410,7 @@
                </widget>
               </item>
               <item row="0" column="1">
-               <widget class="QFrame" name="detectionSubsetXRangeDoublet">
+               <widget class="NumberListBox" name="detectionSubsetXRangeDoublet">
                 <property name="frameShape">
                  <enum>QFrame::StyledPanel</enum>
                 </property>
@@ -481,7 +481,7 @@
                </widget>
               </item>
               <item row="1" column="1">
-               <widget class="QFrame" name="detectionSubsetYRangeDoublet">
+               <widget class="NumberListBox" name="detectionSubsetYRangeDoublet">
                 <property name="frameShape">
                  <enum>QFrame::StyledPanel</enum>
                 </property>
@@ -552,7 +552,7 @@
                </widget>
               </item>
               <item row="2" column="1">
-               <widget class="QFrame" name="detectionSubsetZRangeDoublet">
+               <widget class="NumberListBox" name="detectionSubsetZRangeDoublet">
                 <property name="frameShape">
                  <enum>QFrame::StyledPanel</enum>
                 </property>
@@ -696,7 +696,7 @@
            <number>0</number>
           </property>
           <item row="1" column="1">
-           <widget class="QFrame" name="cellFilterThresholdIntensityDoublet">
+           <widget class="NumberListBox" name="cellFilterThresholdIntensityDoublet">
             <property name="frameShape">
              <enum>QFrame::StyledPanel</enum>
             </property>
@@ -781,7 +781,7 @@
            </widget>
           </item>
           <item row="0" column="1">
-           <widget class="QFrame" name="cellFilterThresholdSizeDoublet">
+           <widget class="NumberListBox" name="cellFilterThresholdSizeDoublet">
             <property name="frameShape">
              <enum>QFrame::StyledPanel</enum>
             </property>
@@ -904,7 +904,7 @@
         </widget>
        </item>
        <item row="0" column="1">
-        <widget class="QFrame" name="voxelizationRadiusTriplet">
+        <widget class="NumberListBox" name="voxelizationRadiusTriplet">
          <property name="frameShape">
           <enum>QFrame::StyledPanel</enum>
          </property>
@@ -1186,6 +1186,14 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>NumberListBox</class>
+   <extends>QFrame</extends>
+   <header>ClearMap.gui.compound_boxes</header>
+   <container>1</container>
+  </customwidget>
+ </customwidgets>
  <resources>
   <include location="icons.qrc"/>
  </resources>

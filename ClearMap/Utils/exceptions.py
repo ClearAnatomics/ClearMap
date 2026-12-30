@@ -241,7 +241,7 @@ class ReferenceNotAutofluorescenceWarning(ClearMapWarning):
 class AtlasAlignedWithoutBSplineWarning(ClearMapWarning):
     """
     The channel aligned with the atlas has no B-spline (non-rigid) step: the atlas is aligned with an affine transform
-    only, too coarse to annotate the brain regions. Samples set up before 3.1.5 got these files by default (#P0027).
+    only, too coarse to annotate the brain regions. Samples set up before 3.1.6 may have got these files by default.
     """
     user_title = 'Atlas Aligned Without B-Spline Step'
     user_hint = ('Add align_bspline.txt after align_affine.txt to the parameter files of the channel, in the advanced '

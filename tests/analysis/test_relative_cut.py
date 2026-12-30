@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-import ClearMap.IO.IO as clearmap_io
+from ClearMap.IO import dispatch
 import ClearMap.Analysis.Measurements.shape_detection as shape_detection
 import ClearMap.ParallelProcessing.Block as block
 from ClearMap.ImageProcessing.Experts import Cells
@@ -169,7 +169,7 @@ def test_the_cells_of_a_block_have_the_same_size_at_any_brightness_with_the_rela
                          maxima_detection=dict(h_max=None, shape=5, threshold=500, valid=True, save=False),
                          shape_detection=dict(threshold=200, relative_cut=cut, relative_cut_sigma=None, save=False),
                          intensity_detection=dict(method='max', shape=3, measure=['source']))
-        cells = Cells.detect_cells_block(block.Block(source=clearmap_io.as_source(image), slicing=everything,
+        cells = Cells.detect_cells_block(block.Block(source=dispatch.as_source(image), slicing=everything,
                                                      valid_slicing=everything), parameter=parameter, n_threads=1)
         sizes[cut] = cells.sort_values('x')['size'].tolist()
 

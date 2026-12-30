@@ -7,10 +7,6 @@ import pandas as pd
 from pandas import DataFrame
 from scipy import stats
 
-
-# import mpld3  # WARNING: local import. Present here only for reference
-# from PyQt5.QtWidgets import QApplication
-
 from ClearMap.IO import io_ops
 from ClearMap.Analysis.Statistics.group_statistics import (generate_summary_table, group_region_counts,
                                                            remove_p_val_nans, stack_voxelizations, get_colored_p_vals)
@@ -20,14 +16,14 @@ from .utils import init_sample_manager_and_processors
 from ..Alignment.utils import get_all_region_ids
 from ..Analysis.Statistics.group_assets import GroupResultsAssets
 from ..IO.assets_constants import CHANNELS_ASSETS_TYPES_CONFIG
-from ..Utils.exceptions import ClearMapRuntimeError, GroupStatsError, MissingRequirementException
+from ..Utils.exceptions import GroupStatsError, MissingRequirementException
 from ..config.atlas import ATLAS_NAMES_MAP
 from ..config.compound_keys import CompoundKey
 
 if TYPE_CHECKING:
     from ClearMap.IO.workspace_asset import Asset
     from ClearMap.pipeline_orchestrators.sample_info_management import SampleManager
-    from PyQt5.QtWebEngineWidgets import QWebEngineView
+    from qtpy.QtWidgets import QWidget
 
 Pair = Tuple[str, str]
 
@@ -306,29 +302,17 @@ class DensityGroupAnalysisOrchestrator(GroupOrchestratorBase):
         return reg.annotator_of(representative_channel(sample_manager, self.pipeline, channel))
 
     def run_plots(self, plot_function, comparisons: List[Pair], *,
-                  channel: str, plot_kw_args: Dict) -> list['QWebEngineView']:
-        # The views are Qt widgets: the caller owns the application, whatever its name (Qt aborts on a widget made
-        # without one, hence the check before any widget)
-        from PyQt5.QtWidgets import QApplication
-        if QApplication.instance() is None:
-            raise ClearMapRuntimeError('run_plots makes Qt web views, which need a QApplication: create one first '
-                                       '(e.g. ClearMap.gui.gui_utils_base.ensure_qapp()) or call the plot function '
-                                       'directly for a matplotlib figure')
-        from PyQt5.QtWebEngineWidgets import QWebEngineView
-        import mpld3
-        dvs = []
+                  channel: str, plot_kw_args: Dict) -> list['QWidget']:
+        from ClearMap.Visualization.Qt.utils import figures_as_widgets
+        figures = []
         for gp1_name, gp2_name in comparisons:
             if plot_kw_args.get('group_names') is None:
                 kwargs = dict(plot_kw_args, group_names=(gp1_name, gp2_name))
             else:
                 kwargs = plot_kw_args
             df = pd.read_csv(self.assets.readable_path(self.assets.stats_table_path(channel, gp1_name, gp2_name), channel))
-            fig = plot_function(df, **kwargs)
-
-            web_view = QWebEngineView()
-            web_view.setHtml(mpld3.fig_to_html(fig))
-            dvs.append(web_view)
-        return dvs
+            figures.append(plot_function(df, **kwargs))
+        return figures_as_widgets(figures)
 
     def compute_stats_tables(self, comparisons, *, channel: str | None = None, density_suffix: str | None = None, save=True):
         # FIXME: add save

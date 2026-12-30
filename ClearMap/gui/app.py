@@ -11,6 +11,8 @@ from ClearMap.config.convert_config_versions import convert_versions
 from ClearMap._version import CURRENT_CONFIG_VERSION
 from ClearMap.Utils.versions import as_version
 from ClearMap.gui.exception_handler import install_global_handler
+from ClearMap.gui.dialogs import DialogUpgradePrompter
+from ClearMap.Utils.running_code import running_code_description, running_code_details
 
 """
 app
@@ -39,8 +41,7 @@ __copyright__ = 'Copyright © 2022 by Charly Rousseau'
 __webpage__ = 'https://idisco.info'
 __download__ = 'https://github.com/ClearAnatomics/ClearMap'
 
-from ClearMap.gui.gui_utils_base import unique_connect
-from ClearMap.gui.widgets import ClickableFrame
+from ClearMap.gui.gui_utils_base import unique_connect, apply_button_box_texts
 
 print('Starting base imports...', flush=True)
 import os
@@ -58,19 +59,15 @@ from pathlib import Path
 
 from statistics import mode
 
-# # WARNING: Necessary for QCoreApplication creation
-# from PyQt5.QtWebEngineWidgets import QWebEngineView  # noqa: F401
-
-print('Importing PyQt5...', flush=True)
-from PyQt5 import QtGui
-from PyQt5.QtGui import QGuiApplication
-from PyQt5.QtCore import Qt, QBuffer
-from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, QSpinBox, QDoubleSpinBox,
+print('Importing Qt...', flush=True)
+from qtpy import QtGui
+from qtpy.QtGui import QGuiApplication
+from qtpy.QtCore import Qt, QBuffer
+from qtpy.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, QSpinBox, QDoubleSpinBox,
                              QComboBox, QLineEdit, QMessageBox, QToolBox, QProgressBar, QLabel,
                              QStyle, QAction, QDockWidget)
 
-import qdarkstyle
-from qdarkstyle import DarkPalette
+from ClearMap.gui import style
 
 print('Running first ClearMap imports...', flush=True)
 import ClearMap.gui.dialog_helpers
@@ -81,6 +78,7 @@ os.environ['CLEARMAP_GUI_HOSTED'] = "1"
 from ClearMap.config.early_boot import MachineConfig, first_boot
 from ClearMap.gui import gui_utils_base as base_utils
 
+print(f'Running {running_code_description()}', flush=True)
 print('Running first boot checks...', flush=True)
 first_boot()
 
@@ -91,10 +89,12 @@ CLEARMAP_VERSION = _machine_cfg._version
 print('Building application...', flush=True)
 # To show the splash screen during imports
 app = base_utils.ensure_qapp()
-palette = app.palette()  # WARNING: necessary because QWhatsThis does not follow stylesheets
-palette.setColor(QtGui.QPalette.ColorRole.ToolTipBase, QtGui.QColor(DarkPalette.COLOR_BACKGROUND_2))
-palette.setColor(QtGui.QPalette.ColorRole.ToolTipText, QtGui.QColor(DarkPalette.COLOR_TEXT_2))
-app.setPalette(palette)  # noqa
+TOOLTIP_COLOURS = style.tooltip_colours(_machine_cfg.theme)
+if TOOLTIP_COLOURS is not None:  # WARNING: necessary because QWhatsThis does not follow stylesheets
+    palette = app.palette()
+    palette.setColor(QtGui.QPalette.ColorRole.ToolTipBase, QtGui.QColor(TOOLTIP_COLOURS[0]))
+    palette.setColor(QtGui.QPalette.ColorRole.ToolTipText, QtGui.QColor(TOOLTIP_COLOURS[1]))
+    app.setPalette(palette)  # noqa
 
 # Attempt to force appearance
 app.setApplicationName('ClearMap')
@@ -177,10 +177,9 @@ from ClearMap.config.config_coordinator import make_cfg_coordinator_factory
 from ClearMap.config.config_handler import ConfigHandler, CLEARMAP_CFG_DIR, ALTERNATIVES_REG, \
     scan_folder_for_experiments, config_needs_upgrade
 
-from ClearMap.gui.gui_utils_images import get_current_res
+from ClearMap.gui.gui_utils_images import get_current_res, is_dark
 from ClearMap.gui.tab_registry import TabRegistry
 from ClearMap.gui.event_delivery import GuiThreadDelivery
-from ClearMap.gui.widget_monkeypatch_callbacks import recursive_patch_widgets
 from ClearMap.IO.workspace2 import Workspace2
 from ClearMap.pipeline_orchestrators.sample_info_management import SampleManager
 from ClearMap.pipeline_orchestrators.experiment_controller import ExperimentController, AnalysisGroupController, \
@@ -188,9 +187,7 @@ from ClearMap.pipeline_orchestrators.experiment_controller import ExperimentCont
 from ClearMap.gui.tabs_interfaces import GenericTab, ExperimentTab, GroupTab
 from ClearMap.gui.preferences import PreferenceUi
 from ClearMap.gui.gui_logging import Printer
-from ClearMap.gui.pyuic_utils import loadUiType
 from ClearMap.gui import widgets as cmp_widgets
-from ClearMap.gui import style
 from ClearMap.gui import dialogs as dlgs
 from ClearMap.gui.about import AboutInfo
 ### END SLOW IMPORTS ###
@@ -207,12 +204,7 @@ ABOUT_INFO = AboutInfo(software_name=f'You are running ClearMap version {CLEARMA
 
 HARD_DEFAULT_FONT_SIZE = 11
 
-Ui_ClearMapGui, _ = loadUiType(os.path.join(base_utils.UI_FOLDER, 'creator', 'mainwindow.ui'), from_imports=True,
-                               import_from='ClearMap.gui.creator', patch_parent_class=False,
-                               customWidgets={"ClickableFrame": ClickableFrame})
-
-
-class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
+class ClearMapAppBase(QMainWindow):
     """
     The interface for the ClearMapGui class
 
@@ -226,7 +218,10 @@ class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
         self.graphs = []
         self._reload_icon = self.style().standardIcon(QStyle.SP_BrowserReload)
         self.logger = None
-        self.progress_logger = Printer(logger_type='progress')
+        # The palette of the desktop: no style sheet changes it (the system theme only reads it)
+        self.message_colours = style.message_colours(_machine_cfg.theme,
+                                                     background_is_dark=is_dark(app.palette().window().color()))
+        self.progress_logger = Printer(logger_type='progress', warning_colour=self.message_colours.warning)
         self.error_logger = None
         self.progress_dialog = None
         self.progress_watcher = ProgressWatcher(bus, timer_interval_ms=250)
@@ -290,7 +285,7 @@ class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
         """
         if isinstance(msg, Exception):
             msg = str(msg)
-        self.__print_status_msg(msg, '#ff5555')  # red from qdarkstyle palette
+        self.__print_status_msg(msg, self.message_colours.error)
 
     def _warn_if_nvidia_driver_is_broken(self):
         """Tell the user (statusbar and log) when the NVIDIA driver does not answer, see :func:`diagnose_nvidia_driver`"""
@@ -301,25 +296,25 @@ class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
 
     def print_warning_msg(self, msg: str):
         """
-        Print a message in yellow in the statusbar
+        Print a message in the warning colour of the theme (yellow on a dark one) in the statusbar
 
         Parameters
         ----------
         msg : str
             The message to be printed
         """
-        self.__print_status_msg(msg, 'yellow')
+        self.__print_status_msg(msg, self.message_colours.warning)
 
     def print_status_msg(self, msg: str):
         """
-        Print a message in green in the statusbar
+        Print a message in the success colour of the theme (green) in the statusbar
 
         Parameters
         ----------
         msg : str
             The message to be printed
         """
-        self.__print_status_msg(msg, 'green')
+        self.__print_status_msg(msg, self.message_colours.success)
 
     def set_font_size(self, target_font_size=dlg_helpers.DISPLAY_CONFIG[CURRENT_RES]['font_size']):
         """
@@ -385,6 +380,9 @@ class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
 
     def fix_styles(self):
         """The meta function calling all the style functions"""
+        if _machine_cfg.theme != style.THEME_QDARKSTYLE:
+            self.fix_sizes()  # The colours of ClearMap are made for qdarkstyle: another theme keeps its own
+            return
         self.setStyleSheet(style.BTN_STYLE_SHEET)  # Makes it look qdarkstyle
         # self.fix_btns_stylesheet()
         self.fix_widgets_backgrounds()
@@ -527,7 +525,7 @@ class ClearMapAppBase(QMainWindow, Ui_ClearMapGui):
             tb.setCurrentIndex(0)
 
     def monkey_patch(self):
-        recursive_patch_widgets(self)
+        apply_button_box_texts(self)
         self.patch_tool_boxes()
         # self.fix_styles()
 
@@ -746,7 +744,7 @@ class ClearMapApp(ClearMapAppBase):
         self.experiment_controller = experiment_controller
         self.gui_controller = gui_controller
 
-        self.setupUi(self)
+        base_utils.load_ui_into(self, 'mainwindow.ui')
         self.setWindowIcon(CLEARMAP_ICON)
 
         self.config_loader = ConfigHandler('')
@@ -854,7 +852,8 @@ class ClearMapApp(ClearMapAppBase):
 
             for root, v in outdated:
                 prev = str(v) if v else '2.1'  # fallback to first numbered version
-                convert_versions(prev, CURRENT_CONFIG_VERSION, exp_dir=root, create_app=False)
+                convert_versions(prev, CURRENT_CONFIG_VERSION, exp_dir=root, create_app=False,
+                                 prompter=DialogUpgradePrompter())
 
         # 1) init group controller before tabs
         self.gui_controller.group_controller.set_group_base_dir(group_dir)
@@ -1010,11 +1009,16 @@ class ClearMapApp(ClearMapAppBase):
         self.logger.set_file(folder_workspace.get('info', channel=None).path)
         self.error_logger.set_file(folder_workspace.get('error', channel=None).path)
         self.progress_logger.set_file(folder_workspace.get('progress', channel=None).path)
+        what_runs = f'Running {running_code_description()}\n'  # So that a log sent with a bug report says it
+        self.logger.write(what_runs)
+        self.error_logger.file.write(what_runs)  # The file only: the GUI already shows it from the info log
+        self.error_logger.file.flush()
 
     def reset_loggers(self):
-        self.logger = Printer(redirects='stdout')
+        self.logger = Printer(redirects='stdout', warning_colour=self.message_colours.warning)
         self.logger.text_updated.connect(self.textBrowser.append)
-        self.error_logger = Printer(color='red', logger_type='error', redirects='stderr')
+        self.error_logger = Printer(color='red', logger_type='error', redirects='stderr',
+                                    warning_colour=self.message_colours.warning)
         self.error_logger.text_updated.connect(self.textBrowser.append)
         if DEBUG:
             self.patch_warnings_color()
@@ -1033,14 +1037,9 @@ class ClearMapApp(ClearMapAppBase):
 
     def display_about(self):  # TODO: get authors list from separate file or documentation
         info = deepcopy(ABOUT_INFO)
-        try:
-            from ClearMap.config import commit_info # noqa
-            info.commit_info = (f' from commit {commit_info.commit_hash}, {commit_info.commit_date},'
-                                f' branch {commit_info.branch}')
-        except ImportError:
-            pass
+        info.commit_info = running_code_details()
         dialog = dlgs.AboutDialog(info)
-        dialog.exec_()
+        dialog.exec()
 
     def _get_global_view(self):  # FIXME: should use a sort of cfg_coordinator instead to also have display
         return {sec_name: self.config_loader.get_cfg(sec_name, must_exist=True)
@@ -1234,7 +1233,8 @@ class ClearMapApp(ClearMapAppBase):
                                                                 f'An old version of ClearMap was detected, do you want to: ',
                                                                 [f'Upgrade to {current_version}', 'Abort']):
                     case 0:  # Upgrade
-                        self.experiment_controller.upgrade_configs(sample_version, CURRENT_CONFIG_VERSION)
+                        self.experiment_controller.upgrade_configs(sample_version, CURRENT_CONFIG_VERSION,
+                                                                   prompter=DialogUpgradePrompter())
                     case 1:  # Abort
                         self.src_folder = ''  # reset
                         return
@@ -1357,7 +1357,7 @@ class GuiController(BusSubscriberMixin):
         self.window = self._build_main_window()
         self._install_or_update_tabs()
         self.window._init_sample_tab_mgr()  # Not great to call from outside but... needs to happen after install_or_update_tabs
-        self._post_show_setup(app_, centered)
+        self._post_show_setup(centered)
         self.window.show()
         self.window.fix_styles()
         app_.processEvents()
@@ -1402,12 +1402,12 @@ class GuiController(BusSubscriberMixin):
         window.fix_styles()
         return window
 
-    def _post_show_setup(self, app_, centered: bool) -> None:
+    def _post_show_setup(self, centered: bool) -> None:
         win = self.window
         if win.preference_editor.params.start_full_screen:
             win.showMaximized()
         if centered:
-            screen = app_.desktop().screenGeometry(win)
+            screen = win.screen().geometry()  # QApplication.desktop() is gone in Qt 6; QWidget.screen() is Qt >= 5.14
             fg = win.frameGeometry()
             fg.moveCenter(screen.center())
             win.move(fg.topLeft())
@@ -1738,7 +1738,7 @@ def main(app_, splash_):
     tab_registry = TabRegistry()
     gui = GuiController(bus, experiment, tab_registry, group_controller)
 
-    app_.setStyleSheet(qdarkstyle.load_stylesheet(qt_api='pyqt5'))
+    app_.setStyleSheet(style.application_style_sheet(_machine_cfg.theme))
     gui.start(app_, centered=True)
 
     splash_.finish(gui.window)
