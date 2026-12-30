@@ -12,6 +12,8 @@ templates:
         h_max: null
       shape_detection:
         threshold: 500
+        relative_cut: null  # e.g. 0.5: trim each cell at this fraction of its own brightness
+        relative_cut_sigma: null  # e.g. [0.5, 0.5, 0.2]: smoothing in px for that brightness, about 1 µm
       test_set_slicing:
         dim_0: [0, 200]
         dim_1: [0, 300]
