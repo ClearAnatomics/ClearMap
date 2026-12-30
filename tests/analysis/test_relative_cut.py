@@ -93,6 +93,15 @@ def test_detect_shape_relative_cut_trims_the_reference_image():
     assert np.array_equal(shapes == 1, image >= .5 * image.max())
 
 
+def test_relative_cut_preserves_shared_unsigned_reference_view():
+    image = np.array([0, 2001, 1000, 0], dtype=np.uint16)[:, None, None]
+    reference = image.view()
+    seeds = np.array([[1, 0, 0]])
+    shapes = shape_detection.detect_shape(image, seeds, threshold=500, relative_cut=.5, reference=reference)
+    # 1000 is below half of 2001, but shifting both values would make it pass.
+    assert shapes.ravel().tolist() == [0, 1, 0, 0]
+
+
 def test_detect_shape_adjacent_seeds_keep_their_own_labels():
     # Seeds as radius-1 spheres weighted by ID summed 1 + 2 into a false label 3.
     image = np.zeros((6, 6, 3))

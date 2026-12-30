@@ -186,8 +186,6 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
         _check_relative_cut(relative_cut, relative_cut_sigma)
         # Read before the shift of an unsigned source below, which changes source in place
         cut_image = source if reference is None else io_ops.read(reference)
-        if np.may_share_memory(cut_image, source):  # e.g. the reference is the source if the DoG filter is disabled
-            cut_image = cut_image.copy()
     if seeds_as_labels:
         peaks = seeds
     else:
@@ -203,6 +201,9 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
             source = np.clip(source, a_min=None, a_max=max_val-1)
             warnings.warn(f'Received an uint source using the full range of available values. '
                           f'We had to clip upper values to {max_val-1} before shifting intensity by 1.')
+        # With DoG disabled the reference can share the watershed input.
+        if relative_cut is not None and np.shares_memory(source, cut_image):
+            cut_image = cut_image.copy()
         source += 1
 
     if verbose:
