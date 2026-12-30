@@ -71,6 +71,18 @@ def test_the_convolution_of_a_slice_is_compared_to_the_maximal_value(order, slic
     np.testing.assert_array_equal(is_smaller, expected < max_value)
 
 
+@with_and_without_border_check
+def test_convolve_3d_ignores_explicit_view_strides_for_a_slice(check_border):
+    source = _binary('C')[:, :, ::2]
+    indices = np.array([np.ravel_multi_index((10, 10, 7), source.shape)])
+    strides = np.array(source.strides) // source.itemsize
+
+    convolved = cpl.convolve_3d(source, KERNEL, indices=indices, strides=strides,
+                                check_border=check_border, processes=1)
+
+    np.testing.assert_array_equal(convolved, _convolve_by_scipy(source, indices))
+
+
 def test_a_flat_source_is_convolved_with_the_strides_given():
     source = _binary('C')
     indices = _flat_indices_inside(SHAPE, 'C')
