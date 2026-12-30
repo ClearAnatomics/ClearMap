@@ -195,3 +195,14 @@ def test_a_relative_cut_out_of_range_or_a_negative_smoothing_is_refused(settings
 
     with pytest.raises(ValueError, match='relative cut'):
         shape_detection.detect_shape(image, np.array([[12, 12, 12]]), threshold=50, **settings)
+
+
+@pytest.mark.parametrize('dtype', [np.uint16, float])
+def test_the_cut_is_the_same_if_the_reference_is_the_source_itself(dtype):
+    # An unsigned source with 0 values is shifted by 1 in place: 1000 is below half of 2001, but not 1001 of 2002
+    image = np.array([0, 2001, 1000, 0], dtype=dtype).reshape(4, 1, 1)
+
+    _, sizes = shape_detection.detect_shape(image, np.array([[1, 0, 0]]), threshold=500, relative_cut=.5,
+                                            reference=image, return_sizes=True)
+
+    assert np.asarray(sizes).tolist() == [1]

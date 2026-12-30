@@ -185,7 +185,9 @@ def detect_shape(source, seeds, threshold=None, verbose=False, processes=None, a
             raise ValueError('The relative cut needs the seeds as points, not as labels.')
         _check_relative_cut(relative_cut, relative_cut_sigma)
         # Read before the shift of an unsigned source below, which changes source in place
-        cut_image = source.copy() if reference is None else io_ops.read(reference)
+        cut_image = source if reference is None else io_ops.read(reference)
+        if np.may_share_memory(cut_image, source):  # e.g. the reference is the source if the DoG filter is disabled
+            cut_image = cut_image.copy()
     if seeds_as_labels:
         peaks = seeds
     else:
