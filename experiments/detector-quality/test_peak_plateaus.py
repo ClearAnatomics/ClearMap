@@ -33,8 +33,8 @@ ORIGINAL = md.find_maxima
 ORIGINAL_BLOCK = Cells.detect_cells_block
 
 
-def single_thread_block(source, parameter=Cells.default_cell_detection_parameter, n_threads=None):
-    return ORIGINAL_BLOCK(source, parameter=parameter, n_threads=1)
+def single_thread_block(source, parameter=Cells.default_cell_detection_parameter, n_threads=None, result_directory=None):
+    return ORIGINAL_BLOCK(source, parameter=parameter, n_threads=1, result_directory=result_directory)
 
 
 def collapse_plateaus(source, mask):

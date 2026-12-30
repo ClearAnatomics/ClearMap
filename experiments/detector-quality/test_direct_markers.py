@@ -9,7 +9,7 @@ original = sd.detect_shape
 captured = []
 
 def baseline(source, seeds, **kwargs):
-    np.save(OUT/'baseline_seeds.npy', sd.io.as_source(seeds).array)
+    np.save(OUT/'baseline_seeds.npy', sd.io_ops.read(seeds))
     return original(source, seeds, **kwargs)
 
 def markers(shape, seeds):
@@ -26,14 +26,16 @@ def markers(shape, seeds):
     result[tuple(seeds.astype(np.intp).T)] = np.arange(1, len(seeds)+1)
     return result
 
-def direct(source, seeds, threshold=None, verbose=False, processes=None):
-    source = sd.io.as_source(source).array
-    seeds = sd.io.as_source(seeds).array
+def direct(source, seeds, threshold=None, verbose=False, processes=None, return_sizes=False):
+    source = sd.io_ops.read(source)
+    seeds = sd.io_ops.read(seeds)
     np.save(OUT/'direct_seeds.npy', seeds)
     peaks = markers(source.shape, seeds)
     result = watershed(-source, peaks, mask=None if threshold is None else source > threshold)
     np.save(OUT/'latest_markers.npy', peaks)
     np.save(OUT/'latest_shapes.npy', result)
+    if return_sizes:
+        return result, sd.find_size(result, max_label=len(seeds))
     return result
 
 def run():
