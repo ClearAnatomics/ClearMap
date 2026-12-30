@@ -4,6 +4,7 @@ correction makes the flat top of a saturated cell uneven, and the cell is found 
 """
 import numpy as np
 import pytest
+from scipy import ndimage
 
 import ClearMap.IO.IO as clearmap_io
 import ClearMap.ParallelProcessing.Block as block
@@ -93,7 +94,7 @@ def test_saturated_pixels_beside_a_brighter_group_are_not_another_cell():
 
     maxima = md.find_maxima(md.flatten_saturated(image, source, 10), shape=5, threshold=1)
 
-    np.testing.assert_array_equal(maxima > 0, md.ndm.label(source)[0] == 1)
+    np.testing.assert_array_equal(maxima > 0, ndimage.label(source)[0] == 1)
 
 
 def test_the_groups_cut_by_the_array_and_the_input_are_left_as_they_are():

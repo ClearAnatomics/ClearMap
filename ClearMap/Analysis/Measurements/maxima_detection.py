@@ -278,7 +278,7 @@ def flatten_saturated(image, source, saturation, size_max=30, cut_faces=()):
     saturated = np.asarray(source) >= saturation
     if not saturated.any():
         return image
-    groups, n_groups = ndm.label(saturated, structure=np.ones((3,) * saturated.ndim, dtype=bool))
+    groups, n_groups = ndimage.label(saturated, structure=np.ones((3,) * saturated.ndim, dtype=bool))
 
     sizes = np.bincount(groups.ravel())
     flatten = np.ones(len(sizes), dtype=bool) if size_max is None else sizes <= size_max
@@ -290,7 +290,7 @@ def flatten_saturated(image, source, saturation, size_max=30, cut_faces=()):
 
     image = np.array(image)
     maxima = np.zeros(n_groups + 1, dtype=image.dtype)
-    maxima[1:] = ndm.maximum(image, groups, index=np.arange(1, n_groups + 1))
+    maxima[1:] = ndimage.maximum(image, groups, index=np.arange(1, n_groups + 1))
     flatten = flatten[groups]
     image[flatten] = maxima[groups[flatten]]
     return image
