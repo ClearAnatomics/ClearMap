@@ -647,3 +647,62 @@ Without the noise: 86 / 54 with 5 and 24 / 31 with 12, 8.1 to 8.6 s and 10.1 to 
 overlap of 40 leaves 21 / 21 there, so these are the ties.
 
 The config saved with a sample, and the user defaults in ~/.clearmap, keep their values.
+
+### Flat-topped cells in saturated real images, 2026-12-30
+
+The entry of 2026-12-27 tested the centering of the flat tops without background correction.
+With it, as in the cell map pipeline, the fix has almost no effect on saturated cells: the
+correction subtracts another value from each voxel, so the flat top is no longer flat when the
+maxima are detected (median: 5% of its voxels still tied at the maximum).
+
+Images: the signal of structure_split_test of the cellfinder test data, really saturated at
+32767 (3 flat tops of 6 to 14 voxels), and the cortex crop clipped at 1500 (264 flat tops of 5
+voxels or more), a simulated saturation. Distance from the center of the flat top to the closest
+cell in it, mean, in voxels:
+
+| | Without the fix | With the fix |
+| --- | --- | --- |
+| Saturated image, no background correction | 1.14 | 0.34 |
+| Clipped crop, no background correction | 3.80 | 0.54 |
+| Saturated image, default pipeline | 1.13 | 1.13 |
+| Clipped crop, default pipeline | 2.99 | 2.82 |
+
+Without background correction the comparison only swaps label_representatives, on one block; in
+the default pipeline it is 81193ca against ba93d90, with the default blocks.
+
+The number of cells is wrong too. In the clipped crop with the default pipeline (one block),
+against the crop before clipping: 63 flat tops have too many cells, 93 too few, 108 of 264 the
+right number (400 cells, 433 before clipping). One of the 3 really saturated cells is found twice.
+
+Estimate, not implemented: one cell at the center of each flat top of at most 30 voxels, larger
+ones as now, gives the right number in 131 of 264 (402 cells). Without a limit, touching cells
+merge: 264 cells. For the flat tops of a single cell, its distance to the position before clipping
+would go from 2.63 to 1.50 voxels.
+
+### Optional centering of the saturated cells, 2026-12-30
+
+maxima_detection has two new settings: saturation, the value from which a voxel of the source is
+saturated (off by default), and saturated_size_max (30 voxels). Before the maxima detection, each
+group of touching saturated voxels up to that size gets one value, its own maximum after the
+background correction, so its top is flat again and gives one cell at its center. A block that
+cuts such a group of its valid region grows to hold it. When off, the cells, sizes and intensities
+of the cortex crop, clipped or not, are the same as before.
+
+Default pipeline and blocks, on the images of the previous entry:
+
+| | Off | On, 30 voxels | On, no limit |
+| --- | --- | --- | --- |
+| Clipped at 1500: distance to the center, flat tops up to 30 voxels | 1.97 | 0.74 | 0.75 |
+| flat tops with the right number of cells, of 264 | 108 | 117 | 126 |
+| flat tops of one cell: distance to its position before clipping | 2.63 | 2.18 | 1.57 |
+| cells in the image (2277 before clipping) | 2339 | 2345 | 2167 |
+| Clipped at 1000: right number of cells, of 408 | 164 | 175 | 156 |
+| cells in the image (2277 before clipping) | 2219 | 2236 | 1517 |
+
+- In the really saturated image, a cell whose saturated top is split in two by a dimmer line was
+  found 3 times, and is found once.
+- Raising the groups to the maximum of the block instead was tried and dropped: saturated specks
+  beside a brighter cell became cells (2953 cells instead of 2236 when clipped at 1000).
+- Without a limit, saturated cells that touch are merged. The best limit depends on the cell size.
+- With overlaps of 12, blocks and a single block find the same cells. The detection took 3.7 s
+  instead of 1.5 s on these small images, where 0.2 to 0.9% of the voxels are saturated.

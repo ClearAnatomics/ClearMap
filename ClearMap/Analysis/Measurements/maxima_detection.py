@@ -246,6 +246,56 @@ def find_center_of_maxima(source, maxima=None, label=None, verbose=False):
 
     return centers
 
+def flatten_saturated(image, source, saturation, size_max=30, cut_faces=()):
+    """
+    Give one value, its maximum in the image, to each small group of saturated pixels
+
+    A saturated cell has a flat top in the source, but not after the background correction, which subtracts
+    another value from each pixel: its maxima were then off its center, and sometimes several. With a flat top,
+    it gives one maximum, that has a center. The value is not raised further: a few saturated pixels beside a
+    brighter cell are part of it, and would become a cell.
+
+    Arguments
+    ---------
+    image : array
+        The image to search maxima in. It is not modified.
+    source : array
+        The image before any correction, where the saturated pixels are searched.
+    saturation : float
+        The pixels of the source at this value or above are saturated.
+    size_max : int or None
+        The groups of more pixels are left as they are, because they can be several touching cells.
+        If None, all the groups are flattened.
+    cut_faces : iterable of (int, int)
+        The faces (axis, 0 or -1) where the array is cut from a larger image. The groups that touch them
+        are left as they are, because their size is not known.
+
+    Returns
+    -------
+    image : array
+        The image with flat saturated groups: the input itself if there are none.
+    """
+    saturated = np.asarray(source) >= saturation
+    if not saturated.any():
+        return image
+    groups, n_groups = ndimage.label(saturated, structure=np.ones((3,) * saturated.ndim, dtype=bool))
+
+    sizes = np.bincount(groups.ravel())
+    flatten = np.ones(len(sizes), dtype=bool) if size_max is None else sizes <= size_max
+    flatten[0] = False  # The pixels that are not saturated
+    for axis, face in cut_faces:
+        flatten[groups.take(face, axis=axis)] = False
+    if not flatten.any():
+        return image
+
+    image = np.array(image)
+    maxima = np.zeros(n_groups + 1, dtype=image.dtype)
+    maxima[1:] = ndimage.maximum(image, groups, index=np.arange(1, n_groups + 1))
+    flatten = flatten[groups]
+    image[flatten] = maxima[groups[flatten]]
+    return image
+
+
 def label_representatives(A:np.ndarray,eliminate_zero_label=True)->tuple[np.ndarray,...]:
     """Return the multi-index of the central element of each non empty labeled region.
         This is the element of the region closest to its center of mass, which may itself

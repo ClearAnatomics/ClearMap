@@ -44,7 +44,7 @@ Configuration
 Parameters are read from the ``cell_map`` config section:
 
 * ``detection.background_correction.diameter``
-* ``detection.maxima_detection.shape`` / ``h_max``
+* ``detection.maxima_detection.shape`` / ``h_max`` / ``saturation`` / ``saturated_size_max``
 * ``detection.shape_detection.threshold`` / ``relative_cut`` / ``relative_cut_sigma``
 * ``cell_filtration.thresholds.size`` / ``intensity``
 * ``voxelization.radii``
@@ -366,7 +366,10 @@ class CellDetector(ChannelPipelineOrchestrator):
         cell_detection_param['illumination_correction'] = None  # WARNING: illumination or illumination_correction
         cell_detection_param['background_correction']['shape'] = self.config['detection']['background_correction']['diameter']
         cell_detection_param['maxima_detection']['shape'] = self.config['detection']['maxima_detection']['shape']
-        cell_detection_param['maxima_detection']['h_max'] = self.config['detection']['maxima_detection']['h_max']
+        maxima_config = self.config['detection']['maxima_detection']
+        cell_detection_param['maxima_detection']['h_max'] = maxima_config['h_max']
+        cell_detection_param['maxima_detection']['saturation'] = maxima_config.get('saturation')  # None in older configs
+        cell_detection_param['maxima_detection']['saturated_size_max'] = maxima_config.get('saturated_size_max', 30)
         cell_detection_param['intensity_detection']['measure'] = ['source']
         cell_detection_param['shape_detection']['threshold'] = self.config['detection']['shape_detection']['threshold']
         shape_config = self.config['detection']['shape_detection']
