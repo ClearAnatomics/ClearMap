@@ -31,6 +31,7 @@ import scipy.ndimage as ndi
 
 import ClearMap.IO.IO as clearmap_io
 
+from ClearMap.ParallelProcessing.Block import Block
 import ClearMap.ParallelProcessing.BlockProcessing as bp
 import ClearMap.ParallelProcessing.DataProcessing.ArrayProcessing as ap
 
@@ -360,6 +361,48 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
         per-block Feather file and returns the file path.
     """
 
+    # Release the previous crop's intermediate arrays before retrying with a larger halo.
+    while True:
+        result = _detect_cells_crop(source, parameter, n_threads, result_directory)
+        if not isinstance(result, Block):
+            return result
+        source = result
+
+
+def _expand_clipped_maxima(source, labels, count):
+    """Grow only cut faces reached by a maximum that intersects the valid region."""
+    lower, upper = list(source.lower), list(source.upper)
+    present = None
+    for axis, extent in enumerate(source.source.shape):
+        for face, boundary in ((0, lower[axis] == 0), (-1, upper[axis] == extent)):
+            if boundary:
+                continue
+            edge = labels.take(face, axis=axis)
+            if not edge.any():
+                continue
+            if present is None:
+                present = np.zeros(count + 1, dtype=bool)
+                present[labels[source.valid.slicing]] = True
+                present[0] = False
+            if present[edge].any():
+                step = source.shape[axis]
+                if face == 0:
+                    lower[axis] = max(0, lower[axis] - step)
+                else:
+                    upper[axis] = min(extent, upper[axis] + step)
+
+    if tuple(lower) == tuple(source.lower) and tuple(upper) == tuple(source.upper):
+        return None
+
+    # Keep ownership and output file identity fixed as the crop grows.
+    crop = tuple(map(slice, lower, upper))
+    valid = tuple(slice(lo + a - new, lo + b - new)
+                  for lo, a, b, new in zip(source.lower, source.valid.lower, source.valid.upper, lower))
+    return Block(source=source.source, slicing=crop, valid_slicing=valid, iteration=source.iteration,
+                 index=source.index, blocks_shape=source.blocks_shape)
+
+
+def _detect_cells_crop(source, parameter, n_threads, result_directory):
     # initialize parameter and slicing
     if parameter.get('verbose'):
         prefix = 'Block %s: ' % (source.info(),)
@@ -442,7 +485,11 @@ def detect_cells_block(source, parameter=default_cell_detection_parameter,
             # We treat the eventuality of connected components of size>1 in the mask (maxima>0);
             # the choice of the structure matrix for connectivity could need discussion.
             # with no further adaptation the maxima_labeling consumes too much memory
-            maxima_labels, _ = ndi.label(maxima, structure=np.ones((3,) * 3, dtype='bool'))
+            maxima_labels, count = ndi.label(maxima, structure=np.ones((3,) * 3, dtype='bool'))
+            if valid and count:
+                expanded = _expand_clipped_maxima(source, maxima_labels, count)
+                if expanded is not None:
+                    return expanded
             centers = np.vstack(md.label_representatives(maxima_labels)).transpose()
             # we could come back to the ancient version
             # centers = ap.where(maxima, processes=n_threads).array 

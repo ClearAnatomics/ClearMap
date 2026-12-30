@@ -35,6 +35,6 @@ performance:
       detection:
         block_processing:
           n_processes: 10
-          size_min: 10
-          size_max: 16
-          overlap: 5
+          size_min: 18  # planes, more than the overlap
+          size_max: 24
+          overlap: 12  # planes; if shorter than the groups of touching cells, their sizes change at the block borders
