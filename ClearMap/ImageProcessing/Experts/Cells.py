@@ -77,6 +77,8 @@ default_cell_detection_parameter = dict(
     maxima_detection=dict(h_max=None,
                           shape=5,
                           threshold=0,
+                          saturation=None,
+                          saturated_size_max=30,
                           valid=True,
                           save=False),
 
@@ -262,6 +264,19 @@ def detect_cells(source, sink=None, cell_detection_parameter=default_cell_detect
             Only maxima above this threshold are detected. If None, all maxima
             are detected.
 
+        saturation : float or None
+            The value from which the pixels of the source are saturated, for instance
+            65535 for a 16-bit camera. Each group of touching saturated pixels then has a
+            flat top, which gives one cell, at its center. If None, the saturated cells are
+            treated as the others: the background correction breaks their flat top, and they
+            are found off their center and sometimes several times.
+            See :func:`~ClearMap.Analysis.Measurements.maxima_detection.flatten_saturated`.
+
+        saturated_size_max : int or None
+            The largest group of saturated pixels that is a single cell. The larger ones
+            are treated as if saturation was None. If None, there is no limit, and saturated
+            cells that touch are merged.
+
         valid : bool
             If True, only detect cell centers in the valid range of the blocks with
             overlap.
@@ -402,7 +417,25 @@ def _expand_clipped_maxima(source, labels, count):
                  index=source.index, blocks_shape=source.blocks_shape)
 
 
+def _expand_clipped_saturated(source, saturation, size_max):
+    """Grow the crop if it cuts a small saturated group of the valid region: every block has to see it whole."""
+    saturated = np.asarray(source.array) >= saturation
+    if not saturated.any():
+        return None
+    groups, count = ndi.label(saturated, structure=np.ones((3,) * 3, dtype=bool))
+    if size_max is not None:
+        groups[np.bincount(groups.ravel())[groups] > size_max] = 0
+    return _expand_clipped_maxima(source, groups, count)
+
+
 def _detect_cells_crop(source, parameter, n_threads, result_directory):
+    saturation_parameter = parameter.get('maxima_detection') or {}
+    if saturation_parameter.get('saturation') is not None and saturation_parameter.get('valid'):
+        expanded = _expand_clipped_saturated(source, saturation_parameter['saturation'],
+                                             saturation_parameter.get('saturated_size_max', 30))
+        if expanded is not None:
+            return expanded
+
     # initialize parameter and slicing
     if parameter.get('verbose'):
         prefix = 'Block %s: ' % (source.info(),)
@@ -469,6 +502,12 @@ def _detect_cells_crop(source, parameter, n_threads, result_directory):
     if parameter_maxima:
         parameter_maxima = dict(parameter_maxima)  # A copy: blocks processed without subprocess share the parameter
         valid = parameter_maxima.pop('valid', None)
+        saturation = parameter_maxima.pop('saturation', None)
+        saturated_size_max = parameter_maxima.pop('saturated_size_max', 30)
+        if saturation is not None:
+            cut_faces = [(axis, face) for axis, extent in enumerate(source.source.shape)
+                         for face, cut in ((0, source.lower[axis] > 0), (-1, source.upper[axis] < extent)) if cut]
+            dog = md.flatten_saturated(dog, source.array, saturation, size_max=saturated_size_max, cut_faces=cut_faces)
         maxima = run_step('maxima_detection', dog, md.find_maxima, extra_kwargs={'verbose': parameter.get('verbose')},
                           remove_previous_result=False,
                           **{**default_step_params, 'parameter': {**parameter, 'maxima_detection': parameter_maxima}})

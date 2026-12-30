@@ -10,6 +10,8 @@ templates:
       maxima_detection:
         shape: 5
         h_max: null
+        saturation: null  # e.g. 65535: one cell, at its center, for each small group of voxels at this value or above
+        saturated_size_max: 30  # voxels; larger groups can be several cells and are treated as without saturation
       shape_detection:
         threshold: 500
         relative_cut: null  # e.g. 0.5: trim each cell at this fraction of its own brightness

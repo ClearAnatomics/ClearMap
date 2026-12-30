@@ -678,3 +678,31 @@ Estimate, not implemented: one cell at the center of each flat top of at most 30
 ones as now, gives the right number in 131 of 264 (402 cells). Without a limit, touching cells
 merge: 264 cells. For the flat tops of a single cell, its distance to the position before clipping
 would go from 2.63 to 1.50 voxels.
+
+### Optional centering of the saturated cells, 2026-12-30
+
+maxima_detection has two new settings: saturation, the value from which a voxel of the source is
+saturated (off by default), and saturated_size_max (30 voxels). Before the maxima detection, each
+group of touching saturated voxels up to that size gets one value, its own maximum after the
+background correction, so its top is flat again and gives one cell at its center. A block that
+cuts such a group of its valid region grows to hold it. When off, the cells, sizes and intensities
+of the cortex crop, clipped or not, are the same as before.
+
+Default pipeline and blocks, on the images of the previous entry:
+
+| | Off | On, 30 voxels | On, no limit |
+| --- | --- | --- | --- |
+| Clipped at 1500: distance to the center, flat tops up to 30 voxels | 1.97 | 0.74 | 0.75 |
+| flat tops with the right number of cells, of 264 | 108 | 117 | 126 |
+| flat tops of one cell: distance to its position before clipping | 2.63 | 2.18 | 1.57 |
+| cells in the image (2277 before clipping) | 2339 | 2345 | 2167 |
+| Clipped at 1000: right number of cells, of 408 | 164 | 175 | 156 |
+| cells in the image (2277 before clipping) | 2219 | 2236 | 1517 |
+
+- In the really saturated image, a cell whose saturated top is split in two by a dimmer line was
+  found 3 times, and is found once.
+- Raising the groups to the maximum of the block instead was tried and dropped: saturated specks
+  beside a brighter cell became cells (2953 cells instead of 2236 when clipped at 1000).
+- Without a limit, saturated cells that touch are merged. The best limit depends on the cell size.
+- With overlaps of 12, blocks and a single block find the same cells. The detection took 3.7 s
+  instead of 1.5 s on these small images, where 0.2 to 0.9% of the voxels are saturated.

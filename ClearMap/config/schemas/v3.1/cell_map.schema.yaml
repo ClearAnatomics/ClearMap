@@ -37,6 +37,8 @@ properties:
               properties:
                 shape: { type: integer }
                 h_max: { type: ["number", "null"] }
+                saturation: { type: ["number", "null"], exclusiveMinimum: 0 }
+                saturated_size_max: { type: ["integer", "null"], minimum: 1 }
 
             shape_detection:
               type: object
